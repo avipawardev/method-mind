@@ -121,6 +121,7 @@ export async function runOnServer(
   try {
     const response = await fetch("/api/run", {
       method: "POST",
+      credentials: "same-origin",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ language, code, tests }),
     });

@@ -1,8 +1,9 @@
-import { Link, NavLink, Outlet, useLocation, useMatch } from "react-router-dom";
+import { Link, NavLink, Navigate, Outlet, useLocation, useMatch } from "react-router-dom";
+import { useAuth } from "../lib/auth";
 import { assignmentProblems, onSheet, problems, puzzles, readings, sheetTopics } from "../data";
 import { pythonConcepts, pythonProblems } from "../data/python";
 import { longestStreak, streakEndingToday, useStore } from "../lib/store";
-import { ThemeButton } from "./HomePage";
+import { AccountMenu, ThemeButton } from "./HomePage";
 import { BrainMark } from "./Marks";
 
 const links = [
@@ -12,11 +13,7 @@ const links = [
     about: "Python, aptitude, puzzles, and the practice pad. Open a course from here.",
     icon: "cap",
     match: (path: string) =>
-      path.startsWith("/learn/courses") ||
-      path.startsWith("/learn/python") ||
-      path.startsWith("/learn/aptitude") ||
-      path.startsWith("/learn/puzzles") ||
-      path.startsWith("/learn/sandbox"),
+      path.startsWith("/learn/courses") || path.startsWith("/learn/python") || path.startsWith("/learn/sandbox"),
   },
   {
     to: "/learn/algorithms",
@@ -27,16 +24,32 @@ const links = [
   },
   {
     to: "/learn/sheet/patterns",
-    label: "Sheet",
+    label: "DSA sheet",
     about: "The problem list. A problem ticks when your solution passes.",
     icon: "list",
     match: (path: string) => path.startsWith("/learn/sheet") || path.startsWith("/learn/sprint") || path.startsWith("/learn/practice"),
+  },
+  {
+    to: "/learn/aptitude/number-system",
+    label: "Aptitude",
+    about: "Short chapters and checks for the aptitude course.",
+    icon: "check",
+    match: (path: string) => path.startsWith("/learn/aptitude"),
+  },
+  {
+    to: "/learn/puzzles",
+    label: "Puzzles",
+    about: "One puzzle at a time, with the answer saved on your account.",
+    icon: "grid",
+    match: (path: string) => path.startsWith("/learn/puzzles"),
   },
   { to: "/learn/review", label: "Review", about: "Bookmarks and problems you flagged to revisit.", icon: "flag", match: (path: string) => path.startsWith("/learn/review") },
 ];
 
 export function LearnLayout() {
-  const { pathname } = useLocation();
+  const auth = useAuth();
+  const { ready, loadError } = useStore();
+  const { pathname, search } = useLocation();
   const practiceMatch = useMatch("/learn/practice/:problemId");
   const sandboxMatch = useMatch("/learn/sandbox");
   const topicMatch = useMatch("/learn/topic/:topicId");
@@ -50,9 +63,33 @@ export function LearnLayout() {
   const pyConceptMatch = useMatch("/learn/python/:conceptId");
   const pyAssignMatch = useMatch("/learn/python/:conceptId/assign");
   const profileMatch = useMatch("/learn/profile");
+  const profileEditMatch = useMatch("/learn/profile/edit");
   const wide = Boolean(
-    practiceMatch || sandboxMatch || topicMatch || algoMatch || algoAssignMatch || domainMatch || aptitudeMatch || puzzleMatch || pyPracticeMatch || pyPadMatch || pyConceptMatch || pyAssignMatch || profileMatch,
+    practiceMatch || sandboxMatch || topicMatch || algoMatch || algoAssignMatch || domainMatch || aptitudeMatch || puzzleMatch || pyPracticeMatch || pyPadMatch || pyConceptMatch || pyAssignMatch || profileMatch || profileEditMatch,
   );
+
+  if (auth.problem || loadError) {
+    return (
+      <main className="login-card card">
+        <h1>Account unavailable</h1>
+        <p className="muted">{auth.problem || loadError}</p>
+        <button className="btn-green" type="button" onClick={() => window.location.reload()}>
+          Try again
+        </button>
+      </main>
+    );
+  }
+  if (!auth.ready || !ready) {
+    return (
+      <main className="login-card">
+        <p className="muted">Loading your account…</p>
+      </main>
+    );
+  }
+  if (!auth.user) {
+    const next = `${pathname}${search}`;
+    return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
+  }
 
   return (
     <div className={wide ? "app-shell wide" : "app-shell"}>
@@ -63,6 +100,7 @@ export function LearnLayout() {
         {links.map((link) => (
           <NavLink key={link.to} to={link.to} className={() => (link.match(pathname) ? "rail-link active" : "rail-link")} aria-label={`${link.label}. ${link.about}`}>
             <Icon name={link.icon} />
+            <span className="rail-label">{link.label}</span>
             <span className="rail-tip">
               <b>{link.label}</b>
               <span>{link.about}</span>
@@ -71,9 +109,7 @@ export function LearnLayout() {
         ))}
         <span className="grow" />
         <ThemeButton />
-        <NavLink to="/learn/profile" className="avatar" title="Your progress">
-          <Initials />
-        </NavLink>
+        <RailAccount />
       </aside>
       <main className="stage">
         <Outlet />
@@ -83,11 +119,11 @@ export function LearnLayout() {
   );
 }
 
-function Initials() {
+function RailAccount() {
+  const auth = useAuth();
   const { state } = useStore();
-  const name = state.name.trim();
-  if (!name) return "Y";
-  return name.slice(0, 2).toUpperCase();
+  const name = state.name.trim() || auth.user?.name.trim() || "You";
+  return <AccountMenu name={name} compact />;
 }
 
 function Pulse() {

@@ -2,7 +2,7 @@
 
 MethodMind is a tech-learning site. A student learns a method, then solves it on the same site: a language course, an algorithm lesson, a DSA sheet, aptitude, and puzzles. Each room stands on its own, so finishing one does not reset the others.
 
-There is no account. A name on the profile is only a label. Solved problems, notes, flags, drafts, and the streak stay in this browser.
+A student signs in with email and password. Solved problems, notes, flags, drafts, and the streak are saved to that account. A name on the profile is the label shown in the rooms.
 
 ## What is on the site
 
@@ -92,9 +92,9 @@ Copy, paste, cut, and drop are turned off in the solution editor. Copy buttons o
 
 ## Progress
 
-Progress is stored in the browser under the key `keystone-progress-v1`. That key is older than the MethodMind name, and it is left as-is so an existing streak and solved list survive a refresh.
+Progress is stored in MongoDB Atlas, one document per account. The browser keeps a copy under `keystone-progress-v1` so a refresh does not wait on the network, and the first sign-in on a browser that already has that copy uploads it.
 
-The profile reads that store directly:
+The profile reads the signed-in account:
 
 - the name you type
 - the current streak and the longest streak
@@ -106,7 +106,9 @@ The profile reads that store directly:
 - puzzles
 - a heatmap of the last year
 
-A streak grows on a day you pass a question, solve a problem, or mark a lesson watched. Clearing the site’s data for this origin clears the progress. There is no server account behind `/login`; that address opens the profile.
+A streak grows on a day you pass a question, solve a problem, or mark a lesson watched. `/login` is the sign-in page. Learning rooms require that sign-in. Run and Submit do too.
+
+Set `MONGODB_URI` to a MongoDB Atlas connection string before `npm run dev` or `npm start`. The database name in the app is `methodmind`. On Render, add `MONGODB_URI` to the web service environment. In Atlas, allow the network that Render uses (for a free web service, that is access from anywhere) and use a database user that can only read and write `methodmind`.
 
 ## Run it locally
 

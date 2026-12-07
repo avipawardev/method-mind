@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useAuth } from "./auth";
 
 export type Solved = { at: string; withHint: boolean };
 
@@ -9,7 +10,7 @@ export type Submission = {
   passed: boolean;
   correct: number;
   total: number;
-  results: { ok: boolean; expected: unknown; got?: unknown; error?: string }[];
+  results: { ok: boolean; expected: unknown; got?: unknown; error?: string; printed?: string }[];
 };
 
 export type ProgressState = {
@@ -34,6 +35,10 @@ export type ProgressState = {
 };
 
 const KEY = "keystone-progress-v1";
+const THEME_KEY = "keystone-theme";
+const OWNER_KEY = "keystone-owner";
+const REV_KEY = "keystone-rev";
+const ACK_KEY = "keystone-ack";
 
 const starterSandbox = `let language = "an idea with strict spelling";
 let score = 10;
@@ -111,6 +116,65 @@ function load(): ProgressState {
   }
 }
 
+function initialTheme(): "dark" | "light" {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === "light" || saved === "dark") return saved;
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return "dark";
+    const parsed = JSON.parse(raw) as { theme?: string };
+    return parsed.theme === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
+
+function hasWork(state: ProgressState): boolean {
+  return (
+    state.name.trim() !== "" ||
+    Object.keys(state.solved).length > 0 ||
+    Object.keys(state.notes).length > 0 ||
+    Object.keys(state.drafts).length > 0 ||
+    Object.keys(state.submissions).length > 0 ||
+    Object.keys(state.picks).length > 0 ||
+    Object.keys(state.activity).length > 0 ||
+    state.bookmarks.length > 0 ||
+    state.flags.length > 0 ||
+    state.checks.length > 0 ||
+    state.puzzles.length > 0 ||
+    state.watched.length > 0 ||
+    state.tried.length > 0 ||
+    state.sandbox !== starterSandbox ||
+    state.pythonPad !== starterPython
+  );
+}
+
+function mergeProgress(remote: ProgressState, local: ProgressState, keepRemoteTheme: boolean): ProgressState {
+  const activity: Record<string, number> = { ...local.activity };
+  for (const [day, count] of Object.entries(remote.activity)) activity[day] = Math.max(activity[day] ?? 0, count);
+  return {
+    ...remote,
+    name: remote.name.trim() || local.name,
+    theme: keepRemoteTheme ? remote.theme : local.theme,
+    solved: { ...local.solved, ...remote.solved },
+    hints: { ...local.hints, ...remote.hints },
+    notes: { ...local.notes, ...remote.notes },
+    drafts: { ...local.drafts, ...remote.drafts },
+    bookmarks: [...new Set([...local.bookmarks, ...remote.bookmarks])],
+    flags: [...new Set([...local.flags, ...remote.flags])],
+    checks: [...new Set([...local.checks, ...remote.checks])],
+    puzzles: [...new Set([...local.puzzles, ...remote.puzzles])],
+    watched: [...new Set([...local.watched, ...remote.watched])],
+    tried: [...new Set([...local.tried, ...remote.tried])],
+    picks: { ...local.picks, ...remote.picks },
+    langs: { ...local.langs, ...remote.langs },
+    submissions: { ...local.submissions, ...remote.submissions },
+    activity,
+    sandbox: remote.sandbox !== starterSandbox ? remote.sandbox : local.sandbox,
+    pythonPad: remote.pythonPad !== starterPython ? remote.pythonPad : local.pythonPad,
+  };
+}
+
 function today(): string {
   const now = new Date();
   const month = String(now.getMonth() + 1).padStart(2, "0");
@@ -125,6 +189,8 @@ function bump(activity: Record<string, number>): Record<string, number> {
 
 type Store = {
   state: ProgressState;
+  ready: boolean;
+  loadError: string | null;
   setName: (name: string) => void;
   toggleTheme: () => void;
   markSolved: (id: string) => void;
@@ -148,16 +214,141 @@ type Store = {
 const Ctx = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<ProgressState>(load);
+  const auth = useAuth();
+  const [state, setState] = useState<ProgressState>(() => ({ ...empty(), theme: initialTheme() }));
+  const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const stateRef = useRef(state);
+  const skipSave = useRef(true);
+  const seenUser = useRef<string | null>(null);
+  const timer = useRef<number | null>(null);
+  const abortRef = useRef<AbortController>(new AbortController());
+  const saveRef = useRef(auth.saveProgress);
+  const loadRef = useRef(auth.loadProgress);
 
   useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    stateRef.current = state;
+    saveRef.current = auth.saveProgress;
+    loadRef.current = auth.loadProgress;
+  }, [auth.loadProgress, auth.saveProgress, state]);
+
+  useEffect(() => {
+    auth.registerCancel(() => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+      timer.current = null;
+      abortRef.current.abort();
+      abortRef.current = new AbortController();
+    });
+  }, [auth.registerCancel]);
+
+  useEffect(() => {
     document.documentElement.dataset.theme = state.theme;
-  }, [state]);
+    localStorage.setItem(THEME_KEY, state.theme);
+  }, [state.theme]);
+
+  useEffect(() => {
+    if (!auth.ready) return;
+    let cancel = false;
+    if (!auth.user) {
+      if (seenUser.current) {
+        localStorage.removeItem(KEY);
+        localStorage.setItem(OWNER_KEY, seenUser.current);
+      }
+      seenUser.current = null;
+      setLoadError(null);
+      setState((current) => ({ ...empty(), theme: current.theme }));
+      setReady(true);
+      return;
+    }
+    const userId = auth.user.id;
+    const accountName = auth.user.name;
+    seenUser.current = userId;
+    setReady(false);
+    setLoadError(null);
+    void (async () => {
+      const loaded = await loadRef.current();
+      if (cancel || seenUser.current !== userId) return;
+      if (!loaded.ok) {
+        if (!loaded.unauthorized) setLoadError("Couldn't load your progress. Try again in a moment.");
+        setReady(true);
+        return;
+      }
+      const local = load();
+      const owner = localStorage.getItem(OWNER_KEY);
+      const remote = loaded.state ?? empty();
+      const unsynced =
+        owner === userId && Number(localStorage.getItem(REV_KEY) ?? "0") > Number(localStorage.getItem(ACK_KEY) ?? "0");
+      const legacy = !owner && hasWork(local);
+      let next = unsynced ? local : legacy ? mergeProgress(remote, local, loaded.state !== null) : remote;
+      if (!next.name.trim() && accountName) next = { ...next, name: accountName };
+      const shouldSave = legacy || unsynced || loaded.state === null;
+      const rev = shouldSave ? loaded.rev + 1 : loaded.rev;
+      localStorage.setItem(REV_KEY, String(rev));
+      let saved = !shouldSave;
+      if (shouldSave) {
+        saved = await saveRef.current(next, rev);
+        if (cancel || seenUser.current !== userId) return;
+      }
+      if (saved) localStorage.setItem(ACK_KEY, String(rev));
+      if (!shouldSave || saved) localStorage.setItem(OWNER_KEY, userId);
+      localStorage.setItem(KEY, JSON.stringify(next));
+      skipSave.current = saved;
+      setState(next);
+      setReady(true);
+    })();
+    return () => {
+      cancel = true;
+    };
+  }, [auth.ready, auth.user]);
+
+  useEffect(() => {
+    if (!ready || !auth.user) return;
+    localStorage.setItem(KEY, JSON.stringify(state));
+    if (skipSave.current) {
+      skipSave.current = false;
+      return;
+    }
+    const rev = Number(localStorage.getItem(REV_KEY) ?? "0") + 1;
+    localStorage.setItem(REV_KEY, String(rev));
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    const signal = abortRef.current.signal;
+    timer.current = window.setTimeout(() => {
+      timer.current = null;
+      void saveRef.current(stateRef.current, rev, signal).then((ok) => {
+        if (!ok) return;
+        const acked = Number(localStorage.getItem(ACK_KEY) ?? "0");
+        if (rev > acked) localStorage.setItem(ACK_KEY, String(rev));
+      });
+    }, 400);
+    return () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    };
+  }, [state, ready, auth.user]);
+
+  useEffect(() => {
+    const flush = () => {
+      if (!auth.user || skipSave.current) return;
+      if (timer.current !== null) {
+        window.clearTimeout(timer.current);
+        timer.current = null;
+      }
+      const rev = Number(localStorage.getItem(REV_KEY) ?? "0");
+      if (rev <= Number(localStorage.getItem(ACK_KEY) ?? "0")) return;
+      void saveRef.current(stateRef.current, rev).then((ok) => {
+        if (!ok) return;
+        const acked = Number(localStorage.getItem(ACK_KEY) ?? "0");
+        if (rev > acked) localStorage.setItem(ACK_KEY, String(rev));
+      });
+    };
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, [auth.user]);
 
   const store = useMemo<Store>(() => {
     return {
       state,
+      ready,
+      loadError,
       setName: (name) => setState((current) => ({ ...current, name: name.trim() })),
       toggleTheme: () =>
         setState((current) => ({ ...current, theme: current.theme === "dark" ? "light" : "dark" })),
@@ -245,7 +436,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSandbox: (code) => setState((current) => ({ ...current, sandbox: code })),
       setPythonPad: (code) => setState((current) => ({ ...current, pythonPad: code })),
     };
-  }, [state]);
+  }, [state, ready, loadError]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

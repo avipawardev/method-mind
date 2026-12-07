@@ -202,7 +202,7 @@ export function AlgoPlay({ topicId }: { topicId: string }) {
   const [playing, setPlaying] = useState(true);
   useEffect(() => {
     if (!play || !playing) return;
-    const timer = window.setInterval(() => setIndex((current) => (current + 1) % play.steps.length), 1600);
+    const timer = window.setInterval(() => setIndex((current) => (current + 1) % play.steps.length), 5200);
     return () => window.clearInterval(timer);
   }, [play, playing]);
   if (!play) return null;

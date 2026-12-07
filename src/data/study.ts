@@ -227,7 +227,7 @@ export const readings: Reading[] = [
       {
         h: "This site does not need that round trip for practice",
         p: [
-          "MethodMind’s checker runs in your browser, in a worker, on purpose. Your notes and progress stay in this browser’s storage. A later course can add accounts and a real server. The network story above is what that server will sit on.",
+          "MethodMind’s JavaScript practice checker runs in your browser, in a worker. Signing in saves your notes and progress to your account. The network story above is the path that save takes.",
         ],
       },
     ],

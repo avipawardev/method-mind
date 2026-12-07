@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { counts, onSheet, problems, puzzles, topics } from "../data";
+import { useAuth } from "../lib/auth";
 import { streakEndingToday, useStore } from "../lib/store";
 import { BrainMark } from "./Marks";
 
@@ -82,11 +83,12 @@ const previewIds = ["container", "window-sum", "max-subarray", "pair-sum-sorted"
 
 export function HomePage() {
   const navigate = useNavigate();
+  const auth = useAuth();
   const { state } = useStore();
-  const [demo, setDemo] = useState(2);
+  const [demo, setDemo] = useState(0);
   const active = demos[demo];
   const days = streakEndingToday(state.activity);
-  const name = state.name.trim() || "You";
+  const name = state.name.trim() || auth.user?.name.trim() || "You";
   const patternTopics = topics.filter((topic) => topic.sheet === "patterns");
   const patternIds = new Set(patternTopics.map((topic) => topic.id));
   const patternCount = problems.filter((problem) => patternIds.has(problem.topicId) && onSheet(problem)).length;
@@ -112,14 +114,21 @@ export function HomePage() {
           ))}
         </nav>
         <span className="spacer" />
-        <span className="streak-pill" title="Day streak">
-          <Flame /> {days}
-        </span>
+        {auth.user ? (
+          <span className="streak-pill" title="Day streak">
+            <Flame /> {days}
+          </span>
+        ) : null}
         <ThemeButton />
-        <Link to="/learn/profile" className="user-pill">
-          <span className="avatar mini">{name.slice(0, 1).toUpperCase()}</span>
-          {name}
-        </Link>
+        {!auth.ready ? (
+          <span className="user-pill">…</span>
+        ) : auth.user ? (
+          <AccountMenu name={name} />
+        ) : (
+          <Link to="/login" className="user-pill">
+            Sign in
+          </Link>
+        )}
       </header>
 
       <main className="wrap">
@@ -147,7 +156,7 @@ export function HomePage() {
               See the courses
             </Link>
           </div>
-          <p className="fine">No account needed. The first lesson is a short one.</p>
+          <p className="fine">Sign in to keep your streak. The first lesson is a short one.</p>
 
           <div className="device">
             <div className="device-bar">
@@ -166,7 +175,7 @@ export function HomePage() {
               </div>
               <div className="device-main">
                 <div className="vis-panel">
-                  <PatternVis kind={active.kind} />
+                  <PatternVis kind={active.kind} onCycle={() => setDemo((current) => (current + 1) % demos.length)} />
                   <p className="cue-kicker">When a problem mentions</p>
                   <h2>{active.cue}</h2>
                   <p className="reach">
@@ -340,7 +349,7 @@ export function HomePage() {
               </div>
               <div className="habit">
                 <span>Notes</span>
-                <span className="faint">kept in this browser</span>
+                <span className="faint">saved with your account</span>
               </div>
             </div>
           </div>
@@ -360,11 +369,23 @@ export function HomePage() {
   );
 }
 
-function PatternVis({ kind }: { kind: (typeof demos)[number]["kind"] }) {
+function PatternVis({ kind, onCycle }: { kind: (typeof demos)[number]["kind"]; onCycle: () => void }) {
   const [step, setStep] = useState(0);
+  const onCycleRef = useRef(onCycle);
+  onCycleRef.current = onCycle;
   useEffect(() => {
     setStep(0);
-    const timer = window.setInterval(() => setStep((current) => current + 1), 900);
+    const total = framesFor(kind).length;
+    let current = 0;
+    const timer = window.setInterval(() => {
+      current += 1;
+      if (current >= total) {
+        window.clearInterval(timer);
+        onCycleRef.current();
+        return;
+      }
+      setStep(current);
+    }, 900);
     return () => window.clearInterval(timer);
   }, [kind]);
   const frames = framesFor(kind);
@@ -484,6 +505,95 @@ function People() {
       <circle cx="60" cy="30" r="8" fill="#163524" stroke="#3ddc84" />
       <circle cx="84" cy="30" r="8" fill="#163524" stroke="#3ddc84" />
       <rect x="72" y="46" width="24" height="20" rx="6" fill="none" stroke="#3ddc84" strokeWidth="2" />
+    </svg>
+  );
+}
+
+export function AccountMenu({ name, compact = false }: { name: string; compact?: boolean }) {
+  const auth = useAuth();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointer(event: MouseEvent) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div className={`${compact ? "account-menu compact" : "account-menu"}${open ? " open" : ""}`} ref={root}>
+      <button
+        type="button"
+        className={compact ? "avatar" : "user-pill"}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-label={compact ? `${name}. Account menu` : undefined}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span className={compact ? undefined : "avatar mini"}>{name.slice(0, 1).toUpperCase()}</span>
+        {compact ? null : name}
+        {compact ? null : <Chevron open={open} />}
+      </button>
+      {open ? (
+        <div className="account-pop" role="menu">
+          <Link to="/learn/profile" role="menuitem" onClick={() => setOpen(false)}>
+            <GridIcon />
+            Dashboard
+          </Link>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              void auth.logout().then(() => navigate("/"));
+            }}
+          >
+            <LeaveIcon />
+            Logout
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg className={open ? "chevron up" : "chevron"} width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function GridIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 0h6v6h-6v-6z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      />
+    </svg>
+  );
+}
+
+function LeaveIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M10 7V5H5v14h5v-2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M10 12h9M16 8l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

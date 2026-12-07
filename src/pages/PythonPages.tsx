@@ -32,8 +32,8 @@ export function PythonCoursePage() {
         Learn Python <span className="green">here</span>, from the first line.
       </h1>
       <p className="muted" style={{ maxWidth: 680 }}>
-        Eighteen sessions. Each one has a lecture, a notes page, and an assignment with five questions and six coding
-        problems. You write and run the code on this site. Later languages will be added as courses beside this one.
+        {pythonConcepts.length} sessions, one for each video in the Telusko Python 2026 course. Every session has the
+        video, notes for that topic, questions, and a coding assignment. You write and run the code on this site.
       </p>
       <div className="card" style={{ padding: 16, marginTop: 16 }}>
         <div className="spread">
@@ -110,7 +110,6 @@ export function PythonSessionPage() {
   const { conceptId = "" } = useParams();
   const concept = pythonConceptById(conceptId);
   const { state, markWatched } = useStore();
-  const [tab, setTab] = useState<"lecture" | "notes">("lecture");
   if (!concept) return <Navigate to="/learn/python" replace />;
   const index = pythonConcepts.findIndex((item) => item.id === concept.id);
   const previous = pythonConcepts[index - 1];
@@ -126,60 +125,57 @@ export function PythonSessionPage() {
       <p className="kicker">
         <Link to="/learn/python">Python</Link> · session {concept.order} of {pythonConcepts.length} · {concept.minutes} min ·{" "}
         {video.language}
+        {watched ? <span className="watched-kicker">Watched</span> : null}
       </p>
       <h1>{concept.title}</h1>
       <p>{concept.summary}</p>
-      <div className="session-tabs">
-        <button type="button" className={tab === "lecture" ? "sheet-tab active" : "sheet-tab"} onClick={() => setTab("lecture")}>
-          <b>Lecture</b>
-          <span>Animation and the English video</span>
-        </button>
-        <button type="button" className={tab === "notes" ? "sheet-tab active" : "sheet-tab"} onClick={() => setTab("notes")}>
-          <b>Notes</b>
-          <span>Read the session, then practice</span>
-        </button>
-      </div>
-      {tab === "lecture" ? (
-        <>
-          <Animator key={concept.id} frames={concept.frames} />
-          <h2>English lesson</h2>
-          <p className="muted">
-            {video.title} · {video.author}. The video plays here. Questions and code live in Assignments.
+      <Animator key={concept.id} frames={concept.frames} />
+      <section className="lesson-stage" aria-label="Lesson video">
+        <div className="video-frame">
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${video.youtubeId}?rel=0`}
+            title={`${video.title} by ${video.author}`}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
+          />
+        </div>
+        <aside className="player-card">
+          <p className="kicker">English lesson</p>
+          <h2>{video.title}</h2>
+          <p className="player-byline">
+            {video.author} · {video.language} · {concept.minutes} min
           </p>
-          <div className="video-frame">
-            <iframe
-              src={`https://www.youtube-nocookie.com/embed/${video.youtubeId}?rel=0`}
-              title={`${video.title} by ${video.author}`}
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-              allowFullScreen
-            />
-          </div>
-          <div className="btn-row" style={{ marginTop: 12 }}>
-            <button className="btn-ghost" onClick={() => markWatched(concept.id)}>
-              {watched ? "Watched" : "I watched this lesson"}
-            </button>
+          <p className="player-blurb">Watch it here. The notes sit under this player, and the questions and code are in Assignments.</p>
+          <div className="btn-row">
+            {watched ? (
+              <span className="watched-chip" role="status">
+                <span className="watched-check" aria-hidden="true">✓</span>
+                Watched
+              </span>
+            ) : (
+              <button className="btn-ghost" onClick={() => markWatched(concept.id)}>
+                I watched this lesson
+              </button>
+            )}
             <a className="btn-ghost" href={`https://www.youtube.com/watch?v=${video.youtubeId}`} target="_blank" rel="noreferrer">
               Open on YouTube
             </a>
           </div>
-        </>
-      ) : (
-        <div className="prose notes-doc">
-          {concept.paragraphs.map((paragraph, paragraphIndex) => (
-            <section key={paragraph}>
-              <h2>{paragraphIndex + 1}.</h2>
-              <p>{paragraph}</p>
-            </section>
-          ))}
-          <h2>{concept.paragraphs.length + 1}. See it in code</h2>
-          <CopySample code={concept.sample} />
-          <div className="callout">
-            <b>A mistake this session is built to catch. </b>
-            {concept.mistake}
-          </div>
-          <NoteBox id={`py:${concept.id}`} label="Your notes for this session" />
+        </aside>
+      </section>
+      <div className="prose notes-doc">
+        <h2>Notes</h2>
+        {concept.paragraphs.map((paragraph) => (
+          <p key={paragraph}>{paragraph}</p>
+        ))}
+        <h2>See it in code</h2>
+        <CopySample code={concept.sample} />
+        <div className="callout">
+          <b>A mistake this session is built to catch. </b>
+          {concept.mistake}
         </div>
-      )}
+        <NoteBox id={`py:${concept.id}`} label="Your notes for this session" />
+      </div>
       <section className="assign-cta">
         <div>
           <h2>Assignments</h2>
@@ -203,10 +199,14 @@ export function PythonSessionPage() {
           </Link>
         )}
       </section>
-      <div className="spread" style={{ marginTop: 22 }}>
-        {previous ? <Link to={`/learn/python/${previous.id}`}>← {previous.title}</Link> : <span />}
-        {next ? <Link to={`/learn/python/${next.id}`}>{next.title} →</Link> : <Link to="/learn/courses">Course tracker →</Link>}
-      </div>
+      <LessonPager
+        previous={previous}
+        next={next}
+        previousHref={previous ? `/learn/python/${previous.id}` : undefined}
+        nextHref={next ? `/learn/python/${next.id}` : undefined}
+        doneHref="/learn/courses"
+        doneLabel="Course tracker"
+      />
     </article>
   );
 }
@@ -330,7 +330,7 @@ export function CoursesPage() {
       title: "Python",
       status: "Open now",
       href: "/learn/python",
-      text: "The language course: 18 sessions, English videos, five questions, and six coding problems each.",
+      text: `${pythonConcepts.length} sessions from the Telusko Python 2026 course, each with the video, notes, questions, and coding problems.`,
       done: python.checksDone + python.codeDone + python.watched,
       total: python.checksTotal + python.codeTotal + pythonConcepts.length,
       note: `${python.watched} ${python.watched === 1 ? "video" : "videos"} · ${python.checksDone} ${python.checksDone === 1 ? "question" : "questions"} · ${python.codeDone} solved`,
@@ -487,6 +487,48 @@ export function CoursesPage() {
   );
 }
 
+function LessonPager({
+  previous,
+  next,
+  previousHref,
+  nextHref,
+  doneHref,
+  doneLabel,
+}: {
+  previous?: { title: string };
+  next?: { title: string };
+  previousHref?: string;
+  nextHref?: string;
+  doneHref?: string;
+  doneLabel?: string;
+}) {
+  return (
+    <nav className="lesson-nav" aria-label="More lessons">
+      {previous && previousHref ? (
+        <Link className="lesson-jump" to={previousHref} aria-label={`Previous: ${previous.title}`}>
+          <span className="lesson-jump-arrow" aria-hidden="true">←</span>
+          {previous.title}
+        </Link>
+      ) : (
+        <span />
+      )}
+      {next && nextHref ? (
+        <Link className="lesson-jump lesson-jump-next" to={nextHref} aria-label={`Next: ${next.title}`}>
+          {next.title}
+          <span className="lesson-jump-arrow" aria-hidden="true">→</span>
+        </Link>
+      ) : doneHref ? (
+        <Link className="lesson-jump lesson-jump-next" to={doneHref}>
+          {doneLabel ?? "Back"}
+          <span className="lesson-jump-arrow" aria-hidden="true">→</span>
+        </Link>
+      ) : (
+        <span />
+      )}
+    </nav>
+  );
+}
+
 function Animator({ frames }: { frames: PyFrame[] }) {
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -494,7 +536,7 @@ function Animator({ frames }: { frames: PyFrame[] }) {
     if (!playing) return;
     const timer = window.setInterval(() => {
       setIndex((current) => (current + 1) % frames.length);
-    }, 1700);
+    }, 5200);
     return () => window.clearInterval(timer);
   }, [playing, frames.length]);
   const frame = frames[index];
@@ -699,10 +741,12 @@ function PyEditor({ problem }: { problem: PyProblem }) {
           <NoteBox id={`problem:${problem.id}`} label="Notes for this problem" />
         </div>
       </div>
-      <div className="spread" style={{ marginTop: 22 }}>
-        {previous ? <Link to={`/learn/python/practice/${previous.id}`}>← {previous.title}</Link> : <span />}
-        {next ? <Link to={`/learn/python/practice/${next.id}`}>{next.title} →</Link> : <span />}
-      </div>
+      <LessonPager
+        previous={previous}
+        next={next}
+        previousHref={previous ? `/learn/python/practice/${previous.id}` : undefined}
+        nextHref={next ? `/learn/python/practice/${next.id}` : undefined}
+      />
     </article>
   );
 }

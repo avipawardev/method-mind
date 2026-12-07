@@ -6,7 +6,6 @@ import { runUserCode, type RunResult } from "../lib/runner";
 import { useStore } from "../lib/store";
 import { Checks, NoteBox, Sections, slug } from "./bits";
 import { Compiler, RunConsole } from "./CodeEditor";
-import { BrainMark } from "./Marks";
 
 export function SandboxPage() {
   const { state, setSandbox } = useStore();
@@ -24,7 +23,7 @@ export function SandboxPage() {
       <p className="kicker">Practice pad</p>
       <h1>Try any idea before it is graded</h1>
       <p className="muted">
-        This pad runs JavaScript in your browser. Use <code>console.log</code>. Nothing here is saved as a solved problem. The code itself is kept in this browser.
+        This pad runs JavaScript in your browser. Use <code>console.log</code>. Nothing here is saved as a solved problem. The code is saved with your account.
       </p>
       <Compiler
         code={state.sandbox}
@@ -245,40 +244,6 @@ export function ReviewPage() {
         </article>
       ))}
     </article>
-  );
-}
-
-export function LoginPage() {
-  const { state, setName } = useStore();
-  const [name, setDraft] = useState(state.name);
-  return (
-    <main className="login-card card">
-      <Link to="/" className="brand">
-        <span className="mark">
-          <BrainMark />
-        </span>{" "}
-        MethodMind
-      </Link>
-      <h1>Keep your place</h1>
-      <p className="muted">
-        This name is only a label for the progress panel. There is no account server. Solved problems, notes, flags, and the practice pad stay in this browser.
-      </p>
-      <input className="search" value={name} onChange={(event) => setDraft(event.target.value)} placeholder="First name" aria-label="First name" />
-      <div className="btn-row" style={{ marginTop: 14 }}>
-        <Link
-          to="/learn/python"
-          className="btn-green"
-          onClick={() => {
-            if (name.trim()) setName(name);
-          }}
-        >
-          Continue
-        </Link>
-        <Link to="/" className="btn-ghost">
-          Back
-        </Link>
-      </div>
-    </main>
   );
 }
 

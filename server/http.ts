@@ -1,0 +1,283 @@
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { promisify } from "node:util";
+
+const scryptAsync = promisify(scrypt);
+
+export const SESSION_COOKIE = "mm_session";
+export const SESSION_SECONDS = 60 * 60 * 24 * 14;
+
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "frame-src https://www.youtube-nocookie.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  ...(process.env.NODE_ENV === "production" ? ["upgrade-insecure-requests"] : []),
+].join("; ");
+
+type Bucket = { count: number; reset: number };
+const buckets = new Map<string, Bucket>();
+
+export function allow(key: string, max: number, windowMs: number): boolean {
+  const now = Date.now();
+  const bucket = buckets.get(key);
+  if (!bucket || bucket.reset <= now) {
+    buckets.set(key, { count: 1, reset: now + windowMs });
+  } else {
+    bucket.count += 1;
+    if (bucket.count > max) return false;
+  }
+  if (buckets.size > 5000) {
+    for (const [entry, value] of buckets) {
+      if (value.reset <= now) buckets.delete(entry);
+    }
+  }
+  return true;
+}
+
+export function clientIp(req: IncomingMessage): string {
+  const forwarded = req.headers["x-forwarded-for"];
+  if (typeof forwarded === "string" && forwarded.trim()) {
+    return forwarded.split(",")[0]?.trim().slice(0, 64) || "unknown";
+  }
+  return req.socket.remoteAddress ?? "unknown";
+}
+
+export function sameOrigin(req: IncomingMessage): boolean {
+  const origin = req.headers.origin;
+  if (typeof origin !== "string" || !origin) return false;
+  const forwarded = req.headers["x-forwarded-host"];
+  const host = (typeof forwarded === "string" ? forwarded.split(",")[0]?.trim() : req.headers.host) ?? "";
+  try {
+    return new URL(origin).host.toLowerCase() === host.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+export function sendJson(res: ServerResponse, status: number, body: unknown) {
+  res.statusCode = status;
+  res.setHeader("content-type", "application/json; charset=utf-8");
+  res.setHeader("cache-control", "no-store");
+  res.setHeader("x-content-type-options", "nosniff");
+  res.setHeader("referrer-policy", "strict-origin-when-cross-origin");
+  res.setHeader("x-frame-options", "DENY");
+  res.end(JSON.stringify(body));
+}
+
+export function staticHeaders(res: ServerResponse, html: boolean) {
+  res.setHeader("x-content-type-options", "nosniff");
+  res.setHeader("referrer-policy", "strict-origin-when-cross-origin");
+  res.setHeader("x-frame-options", "DENY");
+  if (html) res.setHeader("content-security-policy", CSP);
+}
+
+export async function readJson(req: IncomingMessage, limit: number): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buf = chunk as Buffer;
+    size += buf.length;
+    if (size > limit) throw new Error("Request is too large.");
+    chunks.push(buf);
+  }
+  const raw = Buffer.concat(chunks).toString("utf8");
+  if (!raw) return {};
+  const parsed = JSON.parse(raw) as unknown;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+  return parsed;
+}
+
+export function cookie(req: IncomingMessage, name: string): string {
+  const header = req.headers.cookie;
+  if (!header) return "";
+  for (const part of header.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq === -1) continue;
+    if (part.slice(0, eq).trim() !== name) continue;
+    const value = part.slice(eq + 1).trim();
+    try {
+      return decodeURIComponent(value);
+    } catch {
+      return value;
+    }
+  }
+  return "";
+}
+
+function cookieParts(token: string, maxAge: number): string {
+  const parts = [`${SESSION_COOKIE}=${token}`, "HttpOnly", "Path=/", "SameSite=Lax", `Max-Age=${maxAge}`];
+  if (process.env.NODE_ENV === "production") parts.push("Secure");
+  return parts.join("; ");
+}
+
+export function setSessionCookie(res: ServerResponse, token: string) {
+  res.setHeader("set-cookie", cookieParts(token, SESSION_SECONDS));
+}
+
+export function clearSessionCookie(res: ServerResponse) {
+  res.setHeader("set-cookie", cookieParts("", 0));
+}
+
+export function newToken(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+export function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16).toString("base64url");
+  const key = (await scryptAsync(password, salt, 32)) as Buffer;
+  return `scrypt$${salt}$${key.toString("base64url")}`;
+}
+
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const [algo, salt, hash] = stored.split("$");
+  if (algo !== "scrypt" || !salt || !hash) return false;
+  const key = (await scryptAsync(password, salt, 32)) as Buffer;
+  const expected = Buffer.from(hash, "base64url");
+  if (key.length !== expected.length) return false;
+  return timingSafeEqual(key, expected);
+}
+
+let dummyHash = "";
+
+export async function wastePasswordCheck(password: string) {
+  if (!dummyHash) dummyHash = await hashPassword("not-a-real-password");
+  await verifyPassword(password, dummyHash);
+}
+
+export function stripControls(value: string): string {
+  let out = "";
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code > 31 && code !== 127) out += value[index] ?? "";
+  }
+  return out;
+}
+
+export function cleanName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  return stripControls(value).trim().slice(0, 80);
+}
+
+export function cleanUsername(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const username = value.trim().toLowerCase();
+  if (!/^[a-z][a-z0-9_]{2,19}$/.test(username)) return null;
+  return username;
+}
+
+const GENDERS = new Set(["", "female", "male", "nonbinary", "unspecified"]);
+
+export function cleanGender(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const gender = value.trim().toLowerCase();
+  return GENDERS.has(gender) ? gender : null;
+}
+
+export function cleanLocation(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  return stripControls(value).trim().slice(0, 80);
+}
+
+export function cleanBirthday(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const birthday = value.trim();
+  if (!birthday) return "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthday)) return null;
+  const time = Date.parse(`${birthday}T00:00:00Z`);
+  if (!Number.isFinite(time)) return null;
+  const year = Number(birthday.slice(0, 4));
+  if (year < 1900 || time > Date.now()) return null;
+  return birthday;
+}
+
+function asUrl(value: string): URL | null {
+  const withScheme = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+  try {
+    const url = new URL(withScheme);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (!url.hostname.includes(".")) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+export function cleanWebsite(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const raw = value.trim();
+  if (!raw) return "";
+  const url = asUrl(raw);
+  if (!url) return null;
+  return url.toString().slice(0, 200);
+}
+
+function hostIs(url: URL, host: string): boolean {
+  return url.hostname === host || url.hostname.endsWith(`.${host}`);
+}
+
+export function cleanGithub(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const raw = value.trim();
+  if (!raw) return "";
+  if (/^https?:\/\//i.test(raw)) {
+    const url = asUrl(raw);
+    if (!url || !hostIs(url, "github.com")) return null;
+    return url.toString().slice(0, 200);
+  }
+  const handle = raw.replace(/^@/, "");
+  if (!/^[A-Za-z0-9-]{1,39}$/.test(handle)) return null;
+  return `https://github.com/${handle}`;
+}
+
+export function cleanLinkedin(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const raw = value.trim();
+  if (!raw) return "";
+  if (/^https?:\/\//i.test(raw) || raw.includes("linkedin.com")) {
+    const url = asUrl(raw);
+    if (!url || !hostIs(url, "linkedin.com")) return null;
+    return url.toString().slice(0, 200);
+  }
+  const handle = raw.replace(/^@/, "").replace(/^in\//, "");
+  if (!/^[A-Za-z0-9-]{3,100}$/.test(handle)) return null;
+  return `https://www.linkedin.com/in/${handle}`;
+}
+
+export function cleanX(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const raw = value.trim();
+  if (!raw) return "";
+  if (/^https?:\/\//i.test(raw) || raw.includes("x.com") || raw.includes("twitter.com")) {
+    const url = asUrl(raw);
+    if (!url || (!hostIs(url, "x.com") && !hostIs(url, "twitter.com"))) return null;
+    return url.toString().slice(0, 200);
+  }
+  const handle = raw.replace(/^@/, "");
+  if (!/^[A-Za-z0-9_]{1,15}$/.test(handle)) return null;
+  return `https://x.com/${handle}`;
+}
+
+export function cleanEmail(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const email = value.trim().toLowerCase();
+  if (email.length > 254 || !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)) return null;
+  return email;
+}
+
+export function cleanPassword(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  if (value.length < 10 || value.length > 200) return null;
+  return value;
+}

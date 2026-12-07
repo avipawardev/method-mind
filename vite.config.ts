@@ -1,43 +1,34 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
-import { executeStudent, type RunCase } from "./server/execute.ts";
+import { handleApi } from "./server/api.ts";
 
-function runner(): Plugin {
+function api(): Plugin {
   return {
-    name: "keystone-runner",
+    name: "keystone-api",
     configureServer(server) {
-      server.middlewares.use("/api/run", (req, res) => {
-        void handleRun(req, res);
+      server.middlewares.use((req, res, next) => {
+        const path = (req.url ?? "/").split("?")[0] ?? "/";
+        if (path !== "/health" && !path.startsWith("/api/")) {
+          next();
+          return;
+        }
+        void handleApi(req as IncomingMessage, res as ServerResponse)
+          .then((handled) => {
+            if (!handled) next();
+          })
+          .catch((error: unknown) => {
+            console.error(error instanceof Error ? error.message : "Request failed.");
+            if (!res.headersSent) {
+              res.statusCode = 500;
+              res.end("Request failed.");
+            }
+          });
       });
     },
   };
 }
 
-async function handleRun(req: IncomingMessage, res: ServerResponse) {
-  if (req.method !== "POST") {
-    res.statusCode = 405;
-    res.end("POST only");
-    return;
-  }
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
-  try {
-    const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
-      language?: string;
-      code?: string;
-      tests?: RunCase[];
-    };
-    const result = await executeStudent(body.language ?? "", body.code ?? "", body.tests ?? []);
-    res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify(result));
-  } catch (error) {
-    res.statusCode = 500;
-    res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ results: [], logs: [], error: error instanceof Error ? error.message : "Runner failed." }));
-  }
-}
-
 export default defineConfig({
-  plugins: [react(), runner()],
+  plugins: [react(), api()],
 });

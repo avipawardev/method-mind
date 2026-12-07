@@ -92,7 +92,7 @@ export function NoteBox({ id, label }: { id: string; label: string }) {
         className="note"
         rows={5}
         value={state.notes[id] ?? ""}
-        placeholder="Write the explanation in your own words. It stays in this browser."
+        placeholder="Write the explanation in your own words. It is saved with your account."
         onChange={(event) => setNote(id, event.target.value)}
       />
     </label>
