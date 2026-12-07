@@ -128,13 +128,13 @@ export async function runOnServer(
     return {
       results: body.results ?? [],
       logs: body.logs ?? [],
-      error: body.error ?? (response.ok ? undefined : "The runner could not start. Keep the site running with npm run dev."),
+      error: body.error ?? (response.ok ? undefined : "The runner could not start."),
     };
   } catch {
     return {
       results: [],
       logs: [],
-      error: "The runner is not available. Start the site with npm run dev, then run the code again.",
+      error: "The runner is not available. Try again in a moment.",
     };
   }
 }

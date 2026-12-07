@@ -279,10 +279,10 @@ function CodePane({
         body: JSON.stringify({ language: shownLang, code, tests }),
       });
       const body = (await response.json()) as RunResponse;
-      if (!response.ok && !body.error) body.error = "The runner could not start. Keep the site running with npm run dev.";
+      if (!response.ok && !body.error) body.error = "The runner could not start.";
       return body;
     } catch {
-      return { results: [], logs: [], error: "The runner is not available. Start the site with npm run dev, then run the code again." } satisfies RunResponse;
+      return { results: [], logs: [], error: "The runner is not available. Try again in a moment." } satisfies RunResponse;
     } finally {
       setBusy(false);
     }
