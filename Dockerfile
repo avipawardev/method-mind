@@ -9,7 +9,7 @@ RUN npm run build
 FROM node:22-bookworm-slim
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends python3 openjdk-21-jdk-headless g++ gcc \
+  && apt-get install -y --no-install-recommends python3 openjdk-17-jdk-headless g++ gcc \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
