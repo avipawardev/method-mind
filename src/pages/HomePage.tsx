@@ -4,6 +4,7 @@ import { counts, onSheet, problems, puzzles, topics } from "../data";
 import { useAuth } from "../lib/auth";
 import { streakEndingToday, useStore } from "../lib/store";
 import { BrainMark } from "./Marks";
+import { RewardPanel } from "./Rewards";
 
 const demos = [
   {
@@ -134,12 +135,12 @@ export function HomePage() {
       <main className="wrap">
         <section className="hero">
           <h1>
-            Learn the method.
+            Curious learners
             <br />
-            Then <span className="green">solve it here.</span>
+            <span className="green">solve it here.</span>
           </h1>
           <p className="lede">
-            A course for the language, a lesson for each algorithm, and a sheet you can finish. Each room stands on its own.
+            The practice home for curious learners. Every session has questions and an assignment, so you learn by solving the real thing instead of staying in a tutorial loop.
           </p>
           <div className="pills">
             {pills.map(([href, label]) => (
@@ -156,7 +157,8 @@ export function HomePage() {
               See the courses
             </Link>
           </div>
-          <p className="fine">Sign in to keep your streak. The first lesson is a short one.</p>
+          <p className="fine">Sign in to keep your streak and the marks you earn. A question is 10. An assignment is 25.</p>
+          {auth.user ? <RewardPanel compact /> : null}
 
           <div className="device">
             <div className="device-bar">

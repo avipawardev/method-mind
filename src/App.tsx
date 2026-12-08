@@ -21,6 +21,7 @@ import { JavaScriptCoursePage, JavaScriptDesk, JavaScriptPadPage, JavaScriptSess
 import { CoursesPage, PythonCoursePage, PythonPadPage, PythonPracticePage, PythonSessionPage } from "./pages/PythonPages";
 import { ProfileEditPage, ProfilePage } from "./pages/ProfilePage";
 import { LoginPage } from "./pages/LoginPage";
+import { RankingPage } from "./pages/RankingPage";
 
 export default function App() {
   return (
@@ -56,6 +57,7 @@ export default function App() {
             <Route path="puzzles" element={<PuzzleListPage />} />
             <Route path="puzzles/:puzzleId" element={<PuzzlePage />} />
             <Route path="courses" element={<CoursesPage />} />
+            <Route path="ranking" element={<RankingPage />} />
             <Route path="review" element={<ReviewPage />} />
             <Route path="profile/edit" element={<ProfileEditPage />} />
             <Route path="profile" element={<ProfilePage />} />

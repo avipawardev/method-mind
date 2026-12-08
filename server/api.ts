@@ -32,6 +32,7 @@ import {
 } from "./http.ts";
 import { beginOAuth, finishOAuth } from "./oauth.ts";
 import { parseProgress, type StoredProgress } from "./progress.ts";
+import { accountMarks, botStudents, rankStudents } from "./ranking.ts";
 
 type UserDoc = {
   _id: ObjectId;
@@ -514,6 +515,34 @@ async function runCode(req: IncomingMessage, res: ServerResponse) {
   sendJson(res, 200, result);
 }
 
+async function ranking(req: IncomingMessage, res: ServerResponse) {
+  if (!allow(`rank:${clientIp(req)}`, 30, MINUTE)) {
+    sendJson(res, 429, { error: "Too many ranking requests. Try again in a minute." });
+    return;
+  }
+  const db = await collections();
+  if (!db) {
+    sendJson(res, 503, { error: "The account service is unavailable." });
+    return;
+  }
+  const user = await userFromCookie(req, res, db.sessions, db.users);
+  if (!user) {
+    sendJson(res, 401, { error: "Sign in to continue." });
+    return;
+  }
+  const accounts = await db.users.find({}, { projection: { name: 1, username: 1 } }).toArray();
+  const saved = await db.progress.find({}, { projection: { userId: 1, state: 1 } }).toArray();
+  const marksByUser = new Map(saved.map((doc) => [doc.userId.toHexString(), accountMarks(doc.state)]));
+  const real = accounts.map((account) => ({
+    username: account.username?.trim() || "student",
+    name: account.name?.trim() || "Student",
+    marks: marksByUser.get(account._id.toHexString()) ?? 0,
+    bot: false,
+    you: account._id.equals(user._id),
+  }));
+  sendJson(res, 200, { rows: rankStudents([...botStudents, ...real]) });
+}
+
 export async function handleApi(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const path = pathOf(req);
   if (path === "/health") {
@@ -564,6 +593,10 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     }
     if (path === "/api/run" && req.method === "POST") {
       await runCode(req, res);
+      return true;
+    }
+    if (path === "/api/ranking" && req.method === "GET") {
+      await ranking(req, res);
       return true;
     }
     sendJson(res, 404, { error: "Not found." });
