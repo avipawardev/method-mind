@@ -30,6 +30,7 @@ import {
   verifyPassword,
   wastePasswordCheck,
 } from "./http.ts";
+import { beginOAuth, finishOAuth } from "./oauth.ts";
 import { parseProgress, type StoredProgress } from "./progress.ts";
 
 type UserDoc = {
@@ -44,6 +45,8 @@ type UserDoc = {
   github?: string;
   linkedin?: string;
   x?: string;
+  googleId?: string;
+  githubId?: string;
   passwordHash: string;
   createdAt: Date;
 };
@@ -157,6 +160,12 @@ async function requireUser(req: IncomingMessage, res: ServerResponse): Promise<U
   return user;
 }
 
+export async function openSession(res: ServerResponse, userId: ObjectId) {
+  const db = await collections();
+  if (!db) throw new Error("The account service is unavailable.");
+  await startSession(res, db.sessions, userId);
+}
+
 async function startSession(res: ServerResponse, sessions: Collection<SessionDoc>, userId: ObjectId) {
   const token = newToken();
   await sessions.insertOne({
@@ -256,6 +265,10 @@ async function login(req: IncomingMessage, res: ServerResponse) {
     return;
   }
   const user = await db.users.findOne({ email });
+  if (user && !user.passwordHash) {
+    sendJson(res, 401, { error: "This email signs in with Google or GitHub." });
+    return;
+  }
   const match = user ? await verifyPassword(password, user.passwordHash) : false;
   if (!user || !match) {
     if (!user) await wastePasswordCheck(password);
@@ -400,6 +413,10 @@ async function changePassword(req: IncomingMessage, res: ServerResponse) {
   const body = (await readJson(req, 20_000)) as { currentPassword?: unknown; nextPassword?: unknown };
   const nextPassword = cleanPassword(body.nextPassword);
   const currentPassword = typeof body.currentPassword === "string" ? body.currentPassword : "";
+  if (!user.passwordHash) {
+    sendJson(res, 400, { error: "This account signs in with Google or GitHub." });
+    return;
+  }
   if (!nextPassword || currentPassword.length < 1) {
     sendJson(res, 400, { error: "Enter your current password and a new password of at least 10 characters." });
     return;
@@ -527,6 +544,14 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     }
     if (path === "/api/auth/me" && req.method === "GET") {
       await me(req, res);
+      return true;
+    }
+    if ((path === "/api/auth/google" || path === "/api/auth/github") && req.method === "GET") {
+      await beginOAuth(req, res, path.endsWith("google") ? "google" : "github");
+      return true;
+    }
+    if ((path === "/api/auth/google/callback" || path === "/api/auth/github/callback") && req.method === "GET") {
+      await finishOAuth(req, res, path.includes("google") ? "google" : "github");
       return true;
     }
     if (path === "/api/progress" && req.method === "GET") {

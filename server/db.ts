@@ -39,6 +39,8 @@ export function database(): Promise<Db> {
         const db = connected.db("methodmind");
         await db.collection("users").createIndex({ email: 1 }, { unique: true });
         await db.collection("users").createIndex({ username: 1 }, { unique: true, sparse: true });
+        await db.collection("users").createIndex({ googleId: 1 }, { unique: true, sparse: true });
+        await db.collection("users").createIndex({ githubId: 1 }, { unique: true, sparse: true });
         await db.collection("sessions").createIndex({ tokenHash: 1 }, { unique: true });
         await db.collection("sessions").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
         await db.collection("progress").createIndex({ userId: 1 }, { unique: true });

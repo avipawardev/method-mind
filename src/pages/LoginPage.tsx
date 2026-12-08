@@ -28,6 +28,7 @@ export function LoginPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const creating = mode === "up";
+  const notice = knownAuthError(params.get("error")) || error || auth.problem || "";
 
   if (auth.ready && auth.user) return <Navigate to={next} replace />;
 
@@ -83,6 +84,15 @@ export function LoginPage() {
         <div className="auth-panel">
           <h2>{creating ? "Create your account" : "Sign in"}</h2>
           <p className="muted">{creating ? "Free. Your progress stays on this account." : "Pick up the same courses, sheet, and streak."}</p>
+          <div className="auth-social">
+            <a className="auth-social-btn" href={`/api/auth/google?next=${encodeURIComponent(next)}`}>
+              <GoogleMark /> Google
+            </a>
+            <a className="auth-social-btn github" href={`/api/auth/github?next=${encodeURIComponent(next)}`}>
+              <GitHubMark /> GitHub
+            </a>
+          </div>
+          <p className="auth-or">or continue with email</p>
           <form className="auth-form" onSubmit={(event) => void submit(event)}>
             {creating ? (
               <label className="auth-input">
@@ -148,7 +158,7 @@ export function LoginPage() {
                 <li className={password.length >= 10 ? "met" : ""}>At least 10 characters</li>
               </ul>
             ) : null}
-            {error || auth.problem ? <p className="auth-error">{error || auth.problem}</p> : null}
+            {notice ? <p className="auth-error">{notice}</p> : null}
             <button className="btn-green" type="submit" disabled={busy || !auth.ready}>
               {busy ? "Please wait" : creating ? "Continue" : "Sign in"}
               {busy ? null : <span aria-hidden="true"> →</span>}
@@ -168,6 +178,42 @@ export function LoginPage() {
         </div>
       </section>
     </main>
+  );
+}
+
+const authErrors = new Set([
+  "Google sign-in is not configured yet.",
+  "GitHub sign-in is not configured yet.",
+  "That sign-in was interrupted. Try again.",
+  "Google did not share a verified email.",
+  "GitHub did not share a verified email.",
+  "The account service is unavailable.",
+  "Too many sign-in attempts. Try again in a few minutes.",
+]);
+
+function knownAuthError(value: string | null): string {
+  return value && authErrors.has(value) ? value : "";
+}
+
+function GoogleMark() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="#4285F4" d="M21.6 12.23c0-.74-.07-1.45-.19-2.13H12v4.03h5.38a4.6 4.6 0 0 1-2 3.02v2.5h3.23c1.89-1.74 2.99-4.3 2.99-7.42Z" />
+      <path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.62-2.43l-3.23-2.5c-.9.6-2.05.96-3.39.96-2.6 0-4.81-1.76-5.6-4.12H3.06v2.58A10 10 0 0 0 12 22Z" />
+      <path fill="#FBBC05" d="M6.4 13.91A6 6 0 0 1 6.08 12c0-.66.11-1.3.32-1.91V7.51H3.06A10 10 0 0 0 2 12c0 1.61.39 3.14 1.06 4.49l3.34-2.58Z" />
+      <path fill="#EA4335" d="M12 5.98c1.47 0 2.79.5 3.83 1.5l2.87-2.87C16.95 2.99 14.7 2 12 2A10 10 0 0 0 3.06 7.51l3.34 2.58C7.19 7.73 9.4 5.98 12 5.98Z" />
+    </svg>
+  );
+}
+
+function GitHubMark() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
+      />
+    </svg>
   );
 }
 

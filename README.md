@@ -110,6 +110,8 @@ A streak grows on a day you pass a question, solve a problem, or mark a lesson w
 
 Set `MONGODB_URI` to a MongoDB Atlas connection string before `npm run dev` or `npm start`. The database name in the app is `methodmind`. On Render, add `MONGODB_URI` to the web service environment. In Atlas, allow the network that Render uses (for a free web service, that is access from anywhere) and use a database user that can only read and write `methodmind`.
 
+Google and GitHub sign-in use `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, and `GITHUB_CLIENT_SECRET`. The callback URLs are `/api/auth/google/callback` and `/api/auth/github/callback` on this site. A matching verified email signs into the existing account. A new email gets an account, and the username can be changed later.
+
 ## Run it locally
 
 Install dependencies, then start the dev server:

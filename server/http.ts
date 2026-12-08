@@ -118,12 +118,18 @@ function cookieParts(token: string, maxAge: number): string {
   return parts.join("; ");
 }
 
+export function appendSetCookie(res: ServerResponse, value: string) {
+  const current = res.getHeader("set-cookie");
+  const existing = current === undefined ? [] : Array.isArray(current) ? current.map(String) : [String(current)];
+  res.setHeader("set-cookie", [...existing, value]);
+}
+
 export function setSessionCookie(res: ServerResponse, token: string) {
-  res.setHeader("set-cookie", cookieParts(token, SESSION_SECONDS));
+  appendSetCookie(res, cookieParts(token, SESSION_SECONDS));
 }
 
 export function clearSessionCookie(res: ServerResponse) {
-  res.setHeader("set-cookie", cookieParts("", 0));
+  appendSetCookie(res, cookieParts("", 0));
 }
 
 export function newToken(): string {
