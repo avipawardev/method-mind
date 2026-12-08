@@ -466,11 +466,11 @@ function Bars() {
 function Orbit() {
   return (
     <svg className="art-svg" viewBox="0 0 120 80" aria-hidden="true">
-      <circle cx="46" cy="40" r="16" fill="none" stroke="#3ddc84" strokeWidth="2" />
-      <circle cx="46" cy="40" r="4" fill="#3ddc84" />
-      <circle cx="78" cy="28" r="4" fill="#3ddc84" />
+      <circle cx="46" cy="40" r="16" fill="none" stroke="#22c55d" strokeWidth="2" />
+      <circle cx="46" cy="40" r="4" fill="#22c55d" />
+      <circle cx="78" cy="28" r="4" fill="#22c55d" />
       <circle cx="86" cy="48" r="3" fill="#2a3330" />
-      <path d="M62 36 H74" stroke="#3ddc84" strokeWidth="2" />
+      <path d="M62 36 H74" stroke="#22c55d" strokeWidth="2" />
     </svg>
   );
 }
@@ -481,8 +481,8 @@ function Checks() {
       <rect x="34" y="18" width="58" height="8" rx="4" fill="#2a3330" />
       <rect x="34" y="34" width="46" height="8" rx="4" fill="#2a3330" />
       <rect x="34" y="50" width="52" height="8" rx="4" fill="#2a3330" />
-      <circle cx="24" cy="22" r="5" fill="none" stroke="#3ddc84" strokeWidth="2" />
-      <path d="M18 48 L24 54 L36 36" fill="none" stroke="#3ddc84" strokeWidth="2" />
+      <circle cx="24" cy="22" r="5" fill="none" stroke="#22c55d" strokeWidth="2" />
+      <path d="M18 48 L24 54 L36 36" fill="none" stroke="#22c55d" strokeWidth="2" />
     </svg>
   );
 }
@@ -493,7 +493,7 @@ function Squares() {
       <rect x="28" y="18" width="22" height="22" rx="4" fill="none" stroke="#3a4440" />
       <rect x="56" y="18" width="22" height="22" rx="4" fill="none" stroke="#3a4440" />
       <rect x="28" y="44" width="22" height="22" rx="4" fill="none" stroke="#3a4440" />
-      <rect x="62" y="38" width="24" height="24" rx="5" fill="none" stroke="#3ddc84" strokeWidth="2" />
+      <rect x="62" y="38" width="24" height="24" rx="5" fill="none" stroke="#22c55d" strokeWidth="2" />
     </svg>
   );
 }
@@ -501,10 +501,10 @@ function Squares() {
 function People() {
   return (
     <svg className="art-svg" viewBox="0 0 120 80" aria-hidden="true">
-      <circle cx="36" cy="30" r="8" fill="#163524" stroke="#3ddc84" />
-      <circle cx="60" cy="30" r="8" fill="#163524" stroke="#3ddc84" />
-      <circle cx="84" cy="30" r="8" fill="#163524" stroke="#3ddc84" />
-      <rect x="72" y="46" width="24" height="20" rx="6" fill="none" stroke="#3ddc84" strokeWidth="2" />
+      <circle cx="36" cy="30" r="8" fill="#163524" stroke="#22c55d" />
+      <circle cx="60" cy="30" r="8" fill="#163524" stroke="#22c55d" />
+      <circle cx="84" cy="30" r="8" fill="#163524" stroke="#22c55d" />
+      <rect x="72" y="46" width="24" height="20" rx="6" fill="none" stroke="#22c55d" strokeWidth="2" />
     </svg>
   );
 }

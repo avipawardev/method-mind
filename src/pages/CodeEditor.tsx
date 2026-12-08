@@ -21,7 +21,7 @@ const languageSupport = {
 } satisfies Record<LangId, () => ReturnType<typeof python>>;
 
 const darkHighlight = HighlightStyle.define([
-  { tag: tags.keyword, color: "#3ddc84" },
+  { tag: tags.keyword, color: "#22c55d" },
   { tag: tags.string, color: "#f3d48a" },
   { tag: tags.comment, color: "#6f7873", fontStyle: "italic" },
   { tag: tags.number, color: "#f5a524" },

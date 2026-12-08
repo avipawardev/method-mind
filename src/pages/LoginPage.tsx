@@ -79,6 +79,10 @@ export function LoginPage() {
               <b>{pythonConcepts.length.toLocaleString()}</b>
               <span>Python lessons</span>
             </p>
+            <p>
+              <b>10K</b>
+              <span>Learners</span>
+            </p>
           </div>
         </aside>
         <div className="auth-panel">
