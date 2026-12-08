@@ -2,9 +2,9 @@ name: Keep the site awake
 
 on:
   schedule:
-    # Render sleeps a free web service after 15 minutes with no requests,
-    # then shows its own loading page. This ping arrives first.
-    - cron: "*/10 * * * *"
+    # GitHub runs this in UTC. Hours 2–16 are 7:30 AM–10:30 PM IST.
+    # At night the service is left asleep, so the free hours are not used.
+    - cron: "*/10 2-16 * * *"
   workflow_dispatch:
 
 jobs:
