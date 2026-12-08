@@ -280,6 +280,10 @@ async function logout(req: IncomingMessage, res: ServerResponse) {
 }
 
 async function me(req: IncomingMessage, res: ServerResponse) {
+  if (!cookie(req, SESSION_COOKIE)) {
+    sendJson(res, 401, { error: "Sign in to continue." });
+    return;
+  }
   const db = await collections();
   if (!db) {
     sendJson(res, 503, { error: "The account service is unavailable." });
@@ -411,6 +415,10 @@ async function changePassword(req: IncomingMessage, res: ServerResponse) {
 }
 
 async function getProgress(req: IncomingMessage, res: ServerResponse) {
+  if (!cookie(req, SESSION_COOKIE)) {
+    sendJson(res, 401, { error: "Sign in to continue." });
+    return;
+  }
   const db = await collections();
   if (!db) {
     sendJson(res, 503, { error: "The account service is unavailable." });

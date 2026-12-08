@@ -68,17 +68,6 @@ export function LearnLayout() {
     practiceMatch || sandboxMatch || topicMatch || algoMatch || algoAssignMatch || domainMatch || aptitudeMatch || puzzleMatch || pyPracticeMatch || pyPadMatch || pyConceptMatch || pyAssignMatch || profileMatch || profileEditMatch,
   );
 
-  if (auth.problem || loadError) {
-    return (
-      <main className="login-card card">
-        <h1>Account unavailable</h1>
-        <p className="muted">{auth.problem || loadError}</p>
-        <button className="btn-green" type="button" onClick={() => window.location.reload()}>
-          Try again
-        </button>
-      </main>
-    );
-  }
   if (!auth.ready || !ready) {
     return (
       <main className="login-card">
@@ -89,6 +78,17 @@ export function LearnLayout() {
   if (!auth.user) {
     const next = `${pathname}${search}`;
     return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
+  }
+  if (loadError) {
+    return (
+      <main className="login-card card">
+        <h1>Account unavailable</h1>
+        <p className="muted">{loadError}</p>
+        <button className="btn-green" type="button" onClick={() => window.location.reload()}>
+          Try again
+        </button>
+      </main>
+    );
   }
 
   return (
