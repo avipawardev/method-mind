@@ -27,6 +27,10 @@ function loadEnvFile() {
   }
 }
 
+export function loadLocalEnv() {
+  loadEnvFile();
+}
+
 export function database(): Promise<Db> {
   loadEnvFile();
   const uri = process.env.MONGODB_URI;
