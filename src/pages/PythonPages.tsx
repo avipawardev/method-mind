@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { assignmentProblems, onSheet, problems, puzzles, readings, topics } from "../data";
+import { javascriptConcepts, javascriptProblems } from "../data/javascript";
 import {
   problemsForConcept,
   pythonConceptById,
@@ -17,6 +18,7 @@ import { runPython } from "../lib/pyRunner";
 import { runOnServer, type RunResult } from "../lib/runner";
 import { longestStreak, streakEndingToday, useStore } from "../lib/store";
 import { NoteBox } from "./bits";
+import { ProblemStatement, statementForCode } from "./ProblemStatement";
 import { Compiler, RunConsole } from "./CodeEditor";
 
 export function PythonCoursePage() {
@@ -381,13 +383,13 @@ export function CoursesPage() {
       note: `${puzzlesDone} of ${puzzles.length} solved`,
     },
     {
-      title: "Frontend",
-      status: "Coming soon",
-      href: "",
-      text: "HTML, CSS, and the browser, taught with the same lesson and practice shape.",
-      done: 0,
-      total: 0,
-      note: "Coming soon",
+      title: "JavaScript",
+      status: "Open now",
+      href: "/learn/javascript",
+      text: `${javascriptConcepts.length} sessions from Hitesh Choudhary's JavaScript course, with notes, questions, and a browser preview for HTML, CSS, and JavaScript.`,
+      done: javascriptProblems.filter((problem) => state.solved[problem.id]).length + javascriptConcepts.filter((concept) => state.watched.includes(concept.id)).length,
+      total: javascriptProblems.length + javascriptConcepts.length,
+      note: `${javascriptConcepts.length} sessions · ${javascriptProblems.length} problems`,
     },
     {
       title: "Backend",
@@ -638,23 +640,9 @@ function PyEditor({ problem }: { problem: PyProblem }) {
           </button>
         </div>
       </div>
-      <p>{problem.prompt}</p>
-      {problem.examples.map((example) => (
-        <div key={example.input} className="card" style={{ padding: 12, marginTop: 8 }}>
-          <div className="kicker">Example</div>
-          <pre>{example.input}</pre>
-          <p style={{ margin: "8px 0 0" }}>
-            Returns <code>{example.output}</code>
-          </p>
-        </div>
-      ))}
-      <ul>
-        {problem.constraints.map((constraint) => (
-          <li key={constraint} className="muted">
-            {constraint}
-          </li>
-        ))}
-      </ul>
+      <div className="statement">
+        <ProblemStatement statement={statementForCode(problem)} />
+      </div>
       <p className="faint">The first run downloads Python into this browser. Later runs in this tab start quickly.</p>
       <div className="split">
         <div className="stack">

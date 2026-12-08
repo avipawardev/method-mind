@@ -598,10 +598,11 @@ export const courses: CourseCard[] = [
   },
   {
     id: "web",
-    title: "Building web applications",
-    status: "Planned",
-    text: "A later course: HTML, CSS, and a small application, taught in the same shell so practice stays here. The slot is reserved so the courses page can grow without a redesign.",
-    points: ["Not open yet", "Will live under Courses", "Practice will stay in this site"],
+    title: "JavaScript",
+    status: "Open now",
+    href: "/learn/javascript",
+    text: "The JavaScript course follows the public lecture order, with notes, questions, and a browser preview when a problem needs HTML, CSS, and JavaScript.",
+    points: ["Sessions in playlist order", "Questions and coding problems", "Full-screen page preview"],
   },
 ];
 

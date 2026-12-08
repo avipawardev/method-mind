@@ -141,6 +141,7 @@ export async function runOnServer(
 }
 
 export function showValue(value: unknown): string {
+  if (typeof value === "undefined") return "undefined";
   if (typeof value === "string") return JSON.stringify(value);
   try {
     return JSON.stringify(value);

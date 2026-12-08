@@ -8,6 +8,7 @@ import { NoteBox } from "./bits";
 import { Compiler, RunConsole } from "./CodeEditor";
 import { askedAt } from "../data/companies";
 import { CompanyMarks } from "./Marks";
+import { CodeBlock, Marked, ProblemStatement, statementForCode } from "./ProblemStatement";
 import { RefLinks } from "./SheetPage";
 
 export function PracticePage() {
@@ -71,26 +72,7 @@ function CodePractice({ problem }: { problem: CodeProblem }) {
         </div>
       </div>
       <div className="statement">
-        {problem.prompt.split(/\n\n/).map((paragraph) => (
-          <p key={paragraph}>{paragraph}</p>
-        ))}
-        <h2>Examples</h2>
-        {problem.examples.map((example, index) => (
-          <div key={example.input} className="card example-card">
-            <div className="kicker">Example {index + 1}</div>
-            <p className="faint">Input</p>
-            <pre>{example.input}</pre>
-            <p className="faint">Output</p>
-            <pre>{example.output}</pre>
-            {example.note ? <p className="muted">{example.note}</p> : null}
-          </div>
-        ))}
-        <h2>Constraints</h2>
-        <ul>
-          {problem.constraints.map((constraint) => (
-            <li key={constraint}>{constraint}</li>
-          ))}
-        </ul>
+        <ProblemStatement statement={statementForCode(problem)} />
         <div className="mark-row statement-marks">
           <CompanyMarks ids={askedAt[problem.id]} />
           <RefLinks links={problem.links} />
@@ -208,8 +190,13 @@ function QuizPractice({ problemId }: { problemId: string }) {
           </button>
         </div>
       </div>
-      <p>{problem.prompt}</p>
-      {problem.code ? <pre>{problem.code}</pre> : null}
+      <div className="statement">
+        <div className="prob">
+          <h3>Task</h3>
+          <p><Marked text={problem.prompt} /></p>
+        </div>
+        {problem.code ? <CodeBlock title="Code" code={problem.code} /> : null}
+      </div>
       {problem.choices.map((label, index) => {
         const good = answered && index === problem.answer;
         const bad = selected === index && index !== problem.answer;
@@ -222,11 +209,11 @@ function QuizPractice({ problemId }: { problemId: string }) {
               if (index === problem.answer) markSolved(problem.id);
             }}
           >
-            {label}
+            <Marked text={label} />
           </button>
         );
       })}
-      {answered ? <p className="muted">{problem.why}</p> : null}
+      {answered ? <p className="muted"><Marked text={problem.why} /></p> : null}
       <NoteBox id={`problem:${problem.id}`} label="Notes for this question" />
     </article>
   );

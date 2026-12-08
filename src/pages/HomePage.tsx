@@ -359,6 +359,7 @@ export function HomePage() {
         <div>MethodMind. Sheets, core CS, aptitude, and courses in one place.</div>
         <div>
           <Link to="/learn/python">Python</Link>
+          <Link to="/learn/javascript">JavaScript</Link>
           <Link to="/learn/sandbox">Practice pad</Link>
           <Link to="/learn/algorithms">Algorithms</Link>
           <Link to="/learn/sheet/patterns">DSA sheet</Link>

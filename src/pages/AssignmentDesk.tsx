@@ -3,9 +3,10 @@ import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { CodeEditor } from "./CodeEditor";
 import { assignmentProblems, topicById } from "../data";
 import { problemsForConcept, pythonConceptById, type PyCheck } from "../data/python";
-import { boilerplate, languageOptions, sampleInput, sourceLanguage, type LangId } from "../lib/languages";
+import { boilerplate, languageOptions, sourceLanguage, type LangId } from "../lib/languages";
 import { showValue } from "../lib/runner";
 import { useStore, type Submission } from "../lib/store";
+import { Marked, ProblemStatement, statementForCode } from "./ProblemStatement";
 
 type DeskProblem = {
   id: string;
@@ -14,6 +15,8 @@ type DeskProblem = {
   difficulty: string;
   examples: { input: string; output: string; note?: string }[];
   constraints: string[];
+  hints?: string[];
+  approach?: string;
   starter: string;
   tests: { args: unknown[]; expected: unknown }[];
 };
@@ -193,7 +196,7 @@ function McqPane({
     <section className="desk-statement">
       <p className="kicker">MCQ · select one</p>
       <h2>Q: {number}</h2>
-      <p>{check.q}</p>
+      <p><Marked text={check.q} /></p>
       <div className="choices">
         {check.choices.map((choice, choiceIndex) => {
           const on = pick === choiceIndex;
@@ -201,7 +204,7 @@ function McqPane({
           return (
             <label key={choice} className={`choice ${mark}`}>
               <input type="radio" name={check.id} checked={on} onChange={() => onPick(choiceIndex)} />
-              <span>{choice}</span>
+              <span><Marked text={choice} /></span>
             </label>
           );
         })}
@@ -209,7 +212,7 @@ function McqPane({
       <button type="button" className="text-btn" onClick={onClear}>
         Clear answer
       </button>
-      {answered ? <div className="callout">{pick === check.answer ? "That's the one. " : "Not that one. "}{check.why}</div> : null}
+      {answered ? <div className="callout">{pick === check.answer ? "That's the one. " : "Not that one. "}<Marked text={check.why} /></div> : null}
     </section>
   );
 }
@@ -337,26 +340,7 @@ function CodePane({
     <>
       <section className="desk-statement">
         <h2>{problem.title}</h2>
-        <p className="kicker">Description</p>
-        <p>{problem.prompt}</p>
-        <p className="kicker">Input format</p>
-        <p>solve receives these values, in order.</p>
-        <Sample label="Sample input" text={sampleInput(problem)} />
-        <p className="kicker">Constraints</p>
-        <ul>
-          {problem.constraints.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-        <p className="kicker">Output format</p>
-        <p>Return the answer from solve. Printing is optional and shows up as logs.</p>
-        <Sample label="Sample output" text={problem.examples[0]?.output ?? showValue(problem.tests[0]?.expected)} />
-        {problem.examples.slice(1).map((example, exampleIndex) => (
-          <div key={example.input}>
-            <Sample label={`Sample input ${exampleIndex + 2}`} text={example.input} />
-            <Sample label={`Sample output ${exampleIndex + 2}`} text={example.output} />
-          </div>
-        ))}
+        <ProblemStatement statement={statementForCode(problem)} />
         <p className="faint">
           <span className={`badge ${problem.difficulty}`}>{problem.difficulty}</span>
         </p>
@@ -475,28 +459,6 @@ function CodePane({
         </div>
       </section>
     </>
-  );
-}
-
-function Sample({ label, text }: { label: string; text: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="sample-card">
-      <div className="spread">
-        <span>{label}</span>
-        <button
-          type="button"
-          className="text-btn"
-          onClick={() => {
-            void navigator.clipboard.writeText(text);
-            setCopied(true);
-          }}
-        >
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
-      <pre>{text}</pre>
-    </div>
   );
 }
 

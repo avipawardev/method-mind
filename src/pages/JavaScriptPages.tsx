@@ -1,0 +1,590 @@
+import { useCallback, useMemo, useState } from "react";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import {
+  javascriptConceptById,
+  javascriptConcepts,
+  javascriptModules,
+  javascriptProblems,
+  problemsForJavascript,
+  type JsCheck,
+  type JsConcept,
+  type JsFunctionProblem,
+  type JsPageProblem,
+  type JsProblem,
+} from "../data/javascript";
+import { runUserCode, showValue } from "../lib/runner";
+import { longestStreak, streakEndingToday, useStore, type Submission } from "../lib/store";
+import { htmlDocument } from "../data/htmlDocument";
+import { Marked, ProblemStatement, statementForJs } from "./ProblemStatement";
+import { NoteBox } from "./bits";
+import { CodeEditor } from "./CodeEditor";
+import { WebBench, type PageResult } from "./WebBench";
+
+const padHtml = htmlDocument(`<h1>Hello</h1>\n<p id="out">Change me from JavaScript.</p>\n<button id="go" type="button">Run</button>`);
+const padCss = `body { font-family: sans-serif; margin: 24px; }\nbutton { font: inherit; padding: 8px 12px; }\n`;
+const padJs = `const button = document.querySelector("#go");\nconst out = document.querySelector("#out");\nbutton.addEventListener("click", () => {\n  out.textContent = "The button ran.";\n});\n`;
+
+export function JavaScriptCoursePage() {
+  const { state } = useStore();
+  const days = streakEndingToday(state.activity);
+  const best = longestStreak(state.activity);
+  const totals = tally(state.checks, state.solved, state.watched);
+
+  return (
+    <article>
+      <p className="kicker">JavaScript · browser to language</p>
+      <h1>
+        Learn JavaScript <span className="green">here</span>, session by session.
+      </h1>
+      <p className="muted" style={{ maxWidth: 720 }}>
+        {javascriptConcepts.length} sessions in the same order as Hitesh Choudhary&apos;s JavaScript course. Each one has the video,
+        notes written for that topic, questions, and at least five problems. Pages that need HTML, CSS, and JavaScript open in the browser preview.
+      </p>
+      <div className="card" style={{ padding: 16, marginTop: 16 }}>
+        <div className="spread">
+          <div>
+            <b>{days}</b> day streak
+            <div className="faint">Longest streak {best}</div>
+          </div>
+          <div>
+            <b>
+              {totals.checksDone}/{totals.checksTotal}
+            </b>
+            <div className="faint">Questions</div>
+          </div>
+          <div>
+            <b>
+              {totals.codeDone}/{totals.codeTotal}
+            </b>
+            <div className="faint">Problems</div>
+          </div>
+          <div>
+            <b>
+              {totals.watched}/{javascriptConcepts.length}
+            </b>
+            <div className="faint">Videos marked watched</div>
+          </div>
+        </div>
+        <div className="bar">
+          <span style={{ width: `${totals.percent}%` }} />
+        </div>
+        <div className="btn-row" style={{ marginTop: 12 }}>
+          <Link to={`/learn/javascript/${javascriptConcepts[0].id}`} className="btn-green">
+            {totals.percent === 0 ? "Start session 1" : "Continue"}
+          </Link>
+          <Link to="/learn/javascript/pad" className="btn-ghost">
+            Web pad
+          </Link>
+          <Link to="/learn/courses" className="btn-ghost">
+            All courses
+          </Link>
+        </div>
+      </div>
+      {javascriptModules.map((module) => {
+        const sessions = javascriptConcepts.filter((concept) => concept.module === module.id);
+        return (
+          <section key={module.id}>
+            <h2 style={{ marginTop: 28 }}>{module.title}</h2>
+            <p className="muted">{module.blurb}</p>
+            {sessions.map((concept) => {
+              const row = conceptRow(concept, state.checks, state.solved, state.watched);
+              const done = row.mcq === row.mcqTotal && row.code === row.codeTotal;
+              return (
+                <Link key={concept.id} to={`/learn/javascript/${concept.id}`} className="topic-block">
+                  <i className={done ? "dot-state on" : "dot-state"} />
+                  <span>
+                    <b>
+                      {concept.order}. {concept.title}
+                    </b>
+                    <p>
+                      {concept.summary} · {row.watched ? "video watched" : "video"} · {row.mcq}/{row.mcqTotal} questions · {row.code}/
+                      {row.codeTotal} code
+                    </p>
+                  </span>
+                </Link>
+              );
+            })}
+          </section>
+        );
+      })}
+    </article>
+  );
+}
+
+export function JavaScriptSessionPage() {
+  const { conceptId = "" } = useParams();
+  const concept = javascriptConceptById(conceptId);
+  const { state, markWatched } = useStore();
+  if (!concept) return <Navigate to="/learn/javascript" replace />;
+  const index = javascriptConcepts.findIndex((item) => item.id === concept.id);
+  const previous = javascriptConcepts[index - 1];
+  const next = javascriptConcepts[index + 1];
+  const coding = problemsForJavascript(concept.id);
+  const watched = state.watched.includes(concept.id);
+  const video = concept.video;
+  const pageWork = coding.some((problem) => problem.kind === "page");
+
+  return (
+    <article>
+      <p className="kicker">
+        <Link to="/learn/javascript">JavaScript</Link> · session {concept.order} of {javascriptConcepts.length} · {concept.minutes} min ·{" "}
+        {video.language}
+        {watched ? <span className="watched-kicker">Watched</span> : null}
+      </p>
+      <h1>{concept.title}</h1>
+      <p>{concept.summary}</p>
+      <section className="lesson-stage" aria-label="Lesson video">
+        <div className="video-frame">
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${video.youtubeId}?rel=0`}
+            title={`${video.title} by ${video.author}`}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
+          />
+        </div>
+        <aside className="player-card">
+          <p className="kicker">English lesson</p>
+          <h2>{video.title}</h2>
+          <p className="player-byline">
+            {video.author} · {video.language} · {concept.minutes} min
+          </p>
+          <p className="player-blurb">Watch it here. The notes sit under this player. Questions and the problem are in Assignments.</p>
+          <div className="btn-row">
+            {watched ? (
+              <span className="watched-chip" role="status">
+                <span className="watched-check" aria-hidden="true">✓</span>
+                Watched
+              </span>
+            ) : (
+              <button className="btn-ghost" onClick={() => markWatched(concept.id)}>
+                I watched this lesson
+              </button>
+            )}
+            <a className="btn-ghost" href={`https://www.youtube.com/watch?v=${video.youtubeId}`} target="_blank" rel="noreferrer">
+              Open on YouTube
+            </a>
+          </div>
+        </aside>
+      </section>
+      <div className="prose notes-doc">
+        <h2>Notes</h2>
+        {concept.paragraphs.map((paragraph) => (
+          <p key={paragraph}>{paragraph}</p>
+        ))}
+        <h2>See it in code</h2>
+        <pre className="sample-card">{concept.sample}</pre>
+        <div className="callout">
+          <b>A mistake this session is built to catch. </b>
+          {concept.mistake}
+        </div>
+        <NoteBox id={`js:${concept.id}`} label="Your notes for this session" />
+      </div>
+      <section className="assign-cta">
+        <div>
+          <h2>Assignments</h2>
+          <p className="muted">
+            {concept.checks.length} questions and {coding.length} {coding.length === 1 ? "problem" : "problems"}.
+            {pageWork ? " The coding problem uses the HTML, CSS, and JavaScript preview." : " The coding problem runs JavaScript in the browser."}
+          </p>
+        </div>
+        <Link to={`/learn/javascript/${concept.id}/assign`} className="btn-green">
+          Assignments
+        </Link>
+      </section>
+      <div className="btn-row" style={{ marginTop: 16 }}>
+        {previous ? (
+          <Link to={`/learn/javascript/${previous.id}`} className="btn-ghost">
+            Previous
+          </Link>
+        ) : null}
+        {next ? (
+          <Link to={`/learn/javascript/${next.id}`} className="btn-green">
+            Next session
+          </Link>
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+export function JavaScriptPadPage() {
+  const { state, setDraft } = useStore();
+  const html = htmlDocument(state.drafts["web-pad:html"] ?? padHtml);
+  const css = state.drafts["web-pad:css"] ?? padCss;
+  const js = state.drafts["web-pad:js"] ?? padJs;
+  return (
+    <div className="desk">
+      <header className="desk-top">
+        <div>
+          <Link to="/learn/javascript" className="faint">
+            JavaScript
+          </Link>
+          <strong>Web pad</strong>
+        </div>
+        <Link to="/learn/javascript" className="btn-ghost">
+          Back to the course
+        </Link>
+      </header>
+      <WebBench
+        html={html}
+        css={css}
+        js={js}
+        onHtml={(value) => setDraft("web-pad:html", value)}
+        onCss={(value) => setDraft("web-pad:css", value)}
+        onJs={(value) => setDraft("web-pad:js", value)}
+      />
+    </div>
+  );
+}
+
+type Item = { kind: "mcq"; check: JsCheck } | { kind: "code"; problem: JsProblem };
+
+export function JavaScriptDesk() {
+  const { conceptId = "" } = useParams();
+  const concept = javascriptConceptById(conceptId);
+  const items = useMemo<Item[]>(() => {
+    if (!concept) return [];
+    return [
+      ...concept.checks.map((check) => ({ kind: "mcq" as const, check })),
+      ...problemsForJavascript(concept.id).map((problem) => ({ kind: "code" as const, problem })),
+    ];
+  }, [concept]);
+  if (!concept || items.length === 0) return <Navigate to="/learn/javascript" replace />;
+  return <Desk concept={concept} items={items} />;
+}
+
+function Desk({ concept, items }: { concept: JsConcept; items: Item[] }) {
+  const [params, setParams] = useSearchParams();
+  const { state, pickChoice, clearChoice, tryItem, saveSubmission, setDraft } = useStore();
+  const rawIndex = Number(params.get("q") ?? "0");
+  const index = Number.isFinite(rawIndex) ? Math.min(Math.max(Math.trunc(rawIndex), 0), items.length - 1) : 0;
+  const item = items[index];
+  const finished = items.every((entry) =>
+    entry.kind === "mcq" ? state.checks.includes(entry.check.id) : Boolean(state.solved[entry.problem.id]),
+  );
+
+  function go(next: number) {
+    const query = new URLSearchParams(params);
+    query.set("q", String(Math.min(Math.max(next, 0), items.length - 1)));
+    setParams(query, { replace: true });
+  }
+
+  return (
+    <div className="desk">
+      <header className="desk-top">
+        <div>
+          <Link to={`/learn/javascript/${concept.id}`} className="faint">
+            {concept.order}. {concept.title}
+          </Link>
+          <strong>Assignments</strong>
+        </div>
+        <Link to={`/learn/javascript/${concept.id}`} className={finished ? "btn-green" : "btn-ghost"}>
+          Back to the lesson
+        </Link>
+      </header>
+      <div className={item.kind === "mcq" ? "desk-body mcq" : item.kind === "code" && item.problem.kind === "page" ? "desk-body page" : "desk-body"}>
+        {item.kind === "mcq" ? (
+          <Mcq
+            number={index + 1}
+            check={item.check}
+            pick={state.picks[item.check.id]}
+            onPick={(choice) => pickChoice(item.check.id, choice, choice === item.check.answer)}
+            onClear={() => clearChoice(item.check.id)}
+          />
+        ) : item.problem.kind === "page" ? (
+          <PagePane
+            key={item.problem.id}
+            problem={item.problem}
+            drafts={state.drafts}
+            submission={state.submissions[item.problem.id]}
+            onDraft={setDraft}
+            onRun={() => tryItem(item.problem.id)}
+            onSubmit={(submission) => saveSubmission(item.problem.id, submission)}
+          />
+        ) : (
+          <FunctionPane
+            key={item.problem.id}
+            problem={item.problem}
+            drafts={state.drafts}
+            submission={state.submissions[item.problem.id]}
+            onDraft={setDraft}
+            onRun={() => tryItem(item.problem.id)}
+            onSubmit={(submission) => saveSubmission(item.problem.id, submission)}
+          />
+        )}
+        <aside className="desk-palette">
+          <div className="faint">{concept.title}</div>
+          <div className="desk-numbers">
+            {items.map((entry, entryIndex) => {
+              const id = entry.kind === "mcq" ? entry.check.id : entry.problem.id;
+              const ok = entry.kind === "mcq" ? state.checks.includes(id) : Boolean(state.solved[id]);
+              const classes = ["q-num"];
+              if (entryIndex === index) classes.push("current");
+              if (ok) classes.push("ok");
+              return (
+                <button key={id} type="button" className={classes.join(" ")} onClick={() => go(entryIndex)}>
+                  {entryIndex + 1}
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+      </div>
+      <footer className="desk-foot">
+        <span className="faint">
+          {index + 1} / {items.length}
+        </span>
+        <div className="btn-row">
+          <button type="button" className="btn-ghost" disabled={index === 0} onClick={() => go(index - 1)}>
+            Previous
+          </button>
+          <button type="button" className="btn-green" disabled={index === items.length - 1} onClick={() => go(index + 1)}>
+            Next
+          </button>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+function Mcq({
+  number,
+  check,
+  pick,
+  onPick,
+  onClear,
+}: {
+  number: number;
+  check: JsCheck;
+  pick: number | undefined;
+  onPick: (index: number) => void;
+  onClear: () => void;
+}) {
+  const answered = pick !== undefined;
+  return (
+    <section className="desk-statement">
+      <p className="kicker">MCQ · select one</p>
+      <h2>Q: {number}</h2>
+      <p><Marked text={check.q} /></p>
+      <div className="choices">
+        {check.choices.map((choice, choiceIndex) => {
+          const on = pick === choiceIndex;
+          const mark = answered && choiceIndex === check.answer ? "good" : on && choiceIndex !== check.answer ? "bad" : "";
+          return (
+            <label key={choice} className={`choice ${mark}`}>
+              <input type="radio" name={check.id} checked={on} onChange={() => onPick(choiceIndex)} />
+              <span><Marked text={choice} /></span>
+            </label>
+          );
+        })}
+      </div>
+      <button type="button" className="text-btn" onClick={onClear}>
+        Clear answer
+      </button>
+      {answered ? <div className="callout">{pick === check.answer ? "That's the one. " : "Not that one. "}<Marked text={check.why} /></div> : null}
+    </section>
+  );
+}
+
+function FunctionPane({
+  problem,
+  drafts,
+  submission,
+  onDraft,
+  onRun,
+  onSubmit,
+}: {
+  problem: JsFunctionProblem;
+  drafts: Record<string, string>;
+  submission?: Submission;
+  onDraft: (id: string, text: string) => void;
+  onRun: () => void;
+  onSubmit: (submission: Submission) => void;
+}) {
+  const [code, setCode] = useState(drafts[`${problem.id}:javascript`] ?? submission?.code ?? problem.starter);
+  const [results, setResults] = useState(submission?.results ?? []);
+  const [error, setError] = useState("");
+  const [logs, setLogs] = useState("");
+  const [busy, setBusy] = useState(false);
+  const passed = results.length === problem.tests.length && results.every((result) => result.ok) && !error;
+
+  async function run() {
+    setBusy(true);
+    onRun();
+    const body = await runUserCode(code, problem.tests, "solve");
+    setBusy(false);
+    setResults(body.results);
+    setLogs(body.logs.join("\n"));
+    setError(body.error ?? "");
+    const correct = body.results.filter((result) => result.ok).length;
+    onSubmit({
+      code,
+      language: "javascript",
+      at: new Date().toISOString(),
+      passed: body.results.length === problem.tests.length && body.results.every((result) => result.ok) && !body.error,
+      correct,
+      total: problem.tests.length,
+      results: body.results,
+    });
+  }
+
+  return (
+    <>
+      <section className="desk-statement">
+        <h2>{problem.title}</h2>
+        <ProblemStatement statement={statementForJs(problem)} />
+        <p className="faint">
+          <span className={`badge ${problem.difficulty}`}>{problem.difficulty}</span>
+        </p>
+      </section>
+      <section className="desk-work">
+        <div className="desk-editor-bar">
+          <span className="lang-lock">JavaScript</span>
+          <span className="faint">Paste is off. Type the function.</span>
+          <button type="button" className="btn-ghost desk-reset" onClick={() => { setCode(problem.starter); onDraft(`${problem.id}:javascript`, problem.starter); }}>
+            Reset
+          </button>
+        </div>
+        <CodeEditor
+          code={code}
+          language="javascript"
+          readOnly={false}
+          onChange={(next) => {
+            setCode(next);
+            onDraft(`${problem.id}:javascript`, next);
+          }}
+          onRun={() => void run()}
+        />
+        <div className="desk-status">
+          <div>
+            {error ? <div className="hard desk-pass">{error}</div> : null}
+            {results.length > 0 ? (
+              <div className={passed ? "green desk-pass" : "hard desk-pass"}>
+                Test cases passed: {results.filter((result) => result.ok).length}/{problem.tests.length}
+              </div>
+            ) : (
+              <div className="faint">Run the cases. A passing run is saved.</div>
+            )}
+            <div className="fn-console" aria-label="Console">
+              <span className="faint">Console</span>
+              {logs ? <pre>{logs}</pre> : <p className="faint">console.log prints here.</p>}
+            </div>
+            {results.map((result, resultIndex) => (
+              <div key={resultIndex} className={result.ok ? "green" : "hard"}>
+                {result.ok ? "Pass" : "Fail"} · {problem.tests[resultIndex] ? (problem.tests[resultIndex].args.length === 0 ? "solve()" : `solve(${problem.tests[resultIndex].args.map((arg) => showValue(arg)).join(", ")})`) : `case ${resultIndex + 1}`}
+                {result.error ? ` · ${result.error}` : ` · got ${showValue(result.got)} · expected ${showValue(result.expected)}`}
+              </div>
+            ))}
+          </div>
+          <button type="button" className="btn-green" disabled={busy} onClick={() => void run()}>
+            {busy ? "Running" : "Run code"}
+          </button>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function PagePane({
+  problem,
+  drafts,
+  submission,
+  onDraft,
+  onRun,
+  onSubmit,
+}: {
+  problem: JsPageProblem;
+  drafts: Record<string, string>;
+  submission?: Submission;
+  onDraft: (id: string, text: string) => void;
+  onRun: () => void;
+  onSubmit: (submission: Submission) => void;
+}) {
+  const saved = readPage(submission?.code);
+  const [html, setHtml] = useState(() => htmlDocument(drafts[`${problem.id}:html`] ?? saved?.html ?? problem.html));
+  const [css, setCss] = useState(drafts[`${problem.id}:css`] ?? saved?.css ?? problem.css);
+  const [js, setJs] = useState(drafts[`${problem.id}:js`] ?? saved?.js ?? problem.js);
+
+  const onChecked = useCallback(
+    (results: PageResult[]) => {
+      onRun();
+      const correct = results.filter((result) => result.ok).length;
+      onSubmit({
+        code: JSON.stringify({ html, css, js }),
+        language: "page",
+        at: new Date().toISOString(),
+        passed: results.length === problem.checks.length && results.every((result) => result.ok),
+        correct,
+        total: problem.checks.length,
+        results: results.map((result) => ({ ok: result.ok, expected: result.label, got: result.detail })),
+      });
+    },
+    [css, html, js, onRun, onSubmit, problem.checks.length],
+  );
+
+  return (
+    <>
+      <section className="desk-statement">
+        <h2>{problem.title}</h2>
+        <ProblemStatement statement={statementForJs(problem)} />
+        <p className="faint">
+          <span className={`badge ${problem.difficulty}`}>{problem.difficulty}</span>
+        </p>
+      </section>
+      <section className="desk-work">
+        <WebBench
+          html={html}
+          css={css}
+          js={js}
+          checks={problem.checks}
+          onHtml={(value) => {
+            setHtml(value);
+            onDraft(`${problem.id}:html`, value);
+          }}
+          onCss={(value) => {
+            setCss(value);
+            onDraft(`${problem.id}:css`, value);
+          }}
+          onJs={(value) => {
+            setJs(value);
+            onDraft(`${problem.id}:js`, value);
+          }}
+          onChecked={onChecked}
+        />
+      </section>
+    </>
+  );
+}
+
+function readPage(code: string | undefined): { html: string; css: string; js: string } | undefined {
+  if (!code) return undefined;
+  try {
+    const parsed = JSON.parse(code) as { html?: string; css?: string; js?: string };
+    if (typeof parsed.html !== "string") return undefined;
+    return { html: parsed.html, css: parsed.css ?? "", js: parsed.js ?? "" };
+  } catch {
+    return undefined;
+  }
+}
+
+function tally(checks: string[], solved: Record<string, { at: string }>, watched: string[]) {
+  const checksTotal = javascriptConcepts.reduce((sum, concept) => sum + concept.checks.length, 0);
+  const checksDone = javascriptConcepts.reduce((sum, concept) => sum + concept.checks.filter((check) => checks.includes(check.id)).length, 0);
+  const codeTotal = javascriptProblems.length;
+  const codeDone = javascriptProblems.filter((problem) => solved[problem.id]).length;
+  const seen = javascriptConcepts.filter((concept) => watched.includes(concept.id)).length;
+  const done = checksDone + codeDone + seen;
+  const total = checksTotal + codeTotal + javascriptConcepts.length;
+  return { checksDone, checksTotal, codeDone, codeTotal, watched: seen, percent: total === 0 ? 0 : Math.round((done / total) * 100) };
+}
+
+function conceptRow(concept: JsConcept, checks: string[], solved: Record<string, { at: string }>, watched: string[]) {
+  const coding = problemsForJavascript(concept.id);
+  return {
+    mcq: concept.checks.filter((check) => checks.includes(check.id)).length,
+    mcqTotal: concept.checks.length,
+    code: coding.filter((problem) => solved[problem.id]).length,
+    codeTotal: coding.length,
+    watched: watched.includes(concept.id),
+  };
+}

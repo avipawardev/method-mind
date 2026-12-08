@@ -1,4 +1,6 @@
 import { cpp } from "@codemirror/lang-cpp";
+import { css } from "@codemirror/lang-css";
+import { html } from "@codemirror/lang-html";
 import { java } from "@codemirror/lang-java";
 import { javascript } from "@codemirror/lang-javascript";
 import { python } from "@codemirror/lang-python";
@@ -9,6 +11,8 @@ import { EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers } f
 import { tags } from "@lezer/highlight";
 import { useEffect, useRef, type ReactNode } from "react";
 import { languageOptions, type LangId } from "../lib/languages";
+
+export type EditorLang = LangId | "html" | "css";
 import { showValue, type RunResult } from "../lib/runner";
 
 const languageSupport = {
@@ -18,7 +22,9 @@ const languageSupport = {
   java: () => java(),
   cpp: () => cpp(),
   c: () => cpp(),
-} satisfies Record<LangId, () => ReturnType<typeof python>>;
+  html: () => html(),
+  css: () => css(),
+} satisfies Record<EditorLang, () => ReturnType<typeof python>>;
 
 const darkHighlight = HighlightStyle.define([
   { tag: tags.keyword, color: "#22c55d" },
@@ -142,7 +148,7 @@ export function CodeEditor({
   onRun,
 }: {
   code: string;
-  language: LangId;
+  language: EditorLang;
   readOnly: boolean;
   onChange: (code: string) => void;
   onRun?: () => void;
