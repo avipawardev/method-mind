@@ -17,6 +17,7 @@ import {
   SandboxPage,
 } from "./pages/StudyPages";
 import { AlgorithmDesk, AssignmentDesk } from "./pages/AssignmentDesk";
+import { JavaScriptCoursePage, JavaScriptDesk, JavaScriptPadPage, JavaScriptSessionPage } from "./pages/JavaScriptPages";
 import { CoursesPage, PythonCoursePage, PythonPadPage, PythonPracticePage, PythonSessionPage } from "./pages/PythonPages";
 import { ProfileEditPage, ProfilePage } from "./pages/ProfilePage";
 import { LoginPage } from "./pages/LoginPage";
@@ -31,6 +32,10 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/learn" element={<LearnLayout />}>
             <Route index element={<Navigate to="courses" replace />} />
+            <Route path="javascript" element={<JavaScriptCoursePage />} />
+            <Route path="javascript/pad" element={<JavaScriptPadPage />} />
+            <Route path="javascript/:conceptId/assign" element={<JavaScriptDesk />} />
+            <Route path="javascript/:conceptId" element={<JavaScriptSessionPage />} />
             <Route path="python" element={<PythonCoursePage />} />
             <Route path="python/pad" element={<PythonPadPage />} />
             <Route path="python/practice/:problemId" element={<PythonPracticePage />} />

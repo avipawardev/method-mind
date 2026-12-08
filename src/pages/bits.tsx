@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Check, Section } from "../data";
 import { useStore } from "../lib/store";
+import { Marked } from "./ProblemStatement";
 
 export function Sections({ sections }: { sections: Section[] }) {
   return (
@@ -31,11 +32,11 @@ export function Sections({ sections }: { sections: Section[] }) {
               </tbody>
             </table>
           ) : null}
-          {section.code ? <pre>{section.code}</pre> : null}
+          {section.code ? <pre className="io">{section.code}</pre> : null}
           {section.also ? (
             <>
               <p className="faint">The same idea in {section.also.language}</p>
-              <pre>{section.also.code}</pre>
+              <pre className="io">{section.also.code}</pre>
             </>
           ) : null}
         </section>
@@ -57,7 +58,7 @@ export function Checks({ checks }: { checks: Check[] }) {
         const correct = state.checks.includes(check.id) || choice === check.answer;
         return (
           <div key={check.id} style={{ marginTop: 16 }}>
-            <b>{check.q}</b>
+            <b><Marked text={check.q} /></b>
             {check.choices.map((label, index) => {
               const on = choice === index || (state.checks.includes(check.id) && index === check.answer);
               const good = answered && index === check.answer;
@@ -71,11 +72,11 @@ export function Checks({ checks }: { checks: Check[] }) {
                     if (index === check.answer) passCheck(check.id);
                   }}
                 >
-                  {label}
+                  <Marked text={label} />
                 </button>
               );
             })}
-            {answered ? <p className="muted">{correct ? "That’s the one. " : "Not that one. "}{check.why}</p> : null}
+            {answered ? <p className="muted">{correct ? "That’s the one. " : "Not that one. "}<Marked text={check.why} /></p> : null}
           </div>
         );
       })}

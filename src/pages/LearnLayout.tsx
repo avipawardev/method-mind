@@ -1,6 +1,7 @@
 import { Link, NavLink, Navigate, Outlet, useLocation, useMatch } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { assignmentProblems, onSheet, problems, puzzles, readings, sheetTopics } from "../data";
+import { javascriptConcepts, javascriptProblems } from "../data/javascript";
 import { pythonConcepts, pythonProblems } from "../data/python";
 import { longestStreak, streakEndingToday, useStore } from "../lib/store";
 import { AccountMenu, ThemeButton } from "./HomePage";
@@ -10,10 +11,10 @@ const links = [
   {
     to: "/learn/courses",
     label: "Courses",
-    about: "Python, aptitude, puzzles, and the practice pad. Open a course from here.",
+    about: "Python, JavaScript, aptitude, puzzles, and the practice pad. Open a course from here.",
     icon: "cap",
     match: (path: string) =>
-      path.startsWith("/learn/courses") || path.startsWith("/learn/python") || path.startsWith("/learn/sandbox"),
+      path.startsWith("/learn/courses") || path.startsWith("/learn/python") || path.startsWith("/learn/javascript") || path.startsWith("/learn/sandbox"),
   },
   {
     to: "/learn/algorithms",
@@ -62,10 +63,13 @@ export function LearnLayout() {
   const pyPadMatch = useMatch("/learn/python/pad");
   const pyConceptMatch = useMatch("/learn/python/:conceptId");
   const pyAssignMatch = useMatch("/learn/python/:conceptId/assign");
+  const jsPadMatch = useMatch("/learn/javascript/pad");
+  const jsConceptMatch = useMatch("/learn/javascript/:conceptId");
+  const jsAssignMatch = useMatch("/learn/javascript/:conceptId/assign");
   const profileMatch = useMatch("/learn/profile");
   const profileEditMatch = useMatch("/learn/profile/edit");
   const wide = Boolean(
-    practiceMatch || sandboxMatch || topicMatch || algoMatch || algoAssignMatch || domainMatch || aptitudeMatch || puzzleMatch || pyPracticeMatch || pyPadMatch || pyConceptMatch || pyAssignMatch || profileMatch || profileEditMatch,
+    practiceMatch || sandboxMatch || topicMatch || algoMatch || algoAssignMatch || domainMatch || aptitudeMatch || puzzleMatch || pyPracticeMatch || pyPadMatch || pyConceptMatch || pyAssignMatch || jsPadMatch || jsConceptMatch || jsAssignMatch || profileMatch || profileEditMatch,
   );
 
   if (!auth.ready || !ready) {
@@ -268,6 +272,22 @@ function progressFor(path: string, solved: Record<string, { at: string }>, check
       ratio: ratio(done, topics.length),
       label: "Algorithms complete",
       levels: [],
+      extra: `Questions ${questionsDone}/${questions}`,
+    };
+  }
+
+  if (path.startsWith("/learn/javascript")) {
+    const done = javascriptProblems.filter((problem) => solved[problem.id]).length;
+    const questions = javascriptConcepts.reduce((sum, concept) => sum + concept.checks.length, 0);
+    const questionsDone = javascriptConcepts.reduce((sum, concept) => sum + concept.checks.filter((check) => checks.includes(check.id)).length, 0);
+    return {
+      heading: "Keep going",
+      line: "JavaScript progress stays with the language course.",
+      done,
+      total: javascriptProblems.length,
+      ratio: ratio(done, javascriptProblems.length),
+      label: "Coding problems",
+      levels: levelsFor(javascriptProblems),
       extra: `Questions ${questionsDone}/${questions}`,
     };
   }
