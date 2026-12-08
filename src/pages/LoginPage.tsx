@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { counts, topics } from "../data";
+import { javascriptConcepts } from "../data/javascript";
 import { pythonConcepts } from "../data/python";
 import { useAuth } from "../lib/auth";
 import { BrainMark } from "./Marks";
@@ -13,6 +14,7 @@ function safeNext(raw: string | null): string {
 }
 
 const algorithms = topics.filter((topic) => topic.sheet === "patterns").length;
+const lessons = pythonConcepts.length + javascriptConcepts.length;
 
 export function LoginPage() {
   const auth = useAuth();
@@ -62,9 +64,9 @@ export function LoginPage() {
           </Link>
           <div className="auth-pitch">
             <h1>
-              Start your journey to <span className="green">solving it here.</span>
+              Curious learners <span className="green">solve it here.</span>
             </h1>
-            <p>A language course, an algorithm lesson, and a sheet you can finish. Your streak stays on this account.</p>
+            <p>Every session has questions and an assignment. You learn by doing the work, and the marks you earn stay on this account.</p>
           </div>
           <div className="auth-stats">
             <p>
@@ -76,8 +78,8 @@ export function LoginPage() {
               <span>Algorithms</span>
             </p>
             <p>
-              <b>{pythonConcepts.length.toLocaleString()}</b>
-              <span>Python lessons</span>
+              <b>{lessons.toLocaleString()}</b>
+              <span>Lessons</span>
             </p>
             <p>
               <b>10K</b>

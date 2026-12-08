@@ -3,6 +3,7 @@ import { useAuth } from "../lib/auth";
 import { assignmentProblems, onSheet, problems, puzzles, readings, sheetTopics } from "../data";
 import { javascriptConcepts, javascriptProblems } from "../data/javascript";
 import { pythonConcepts, pythonProblems } from "../data/python";
+import { rewardsFor } from "../lib/rewards";
 import { longestStreak, streakEndingToday, useStore } from "../lib/store";
 import { AccountMenu, ThemeButton } from "./HomePage";
 import { BrainMark } from "./Marks";
@@ -44,6 +45,7 @@ const links = [
     icon: "grid",
     match: (path: string) => path.startsWith("/learn/puzzles"),
   },
+  { to: "/learn/ranking", label: "Ranking", about: "Students ordered by the marks they have earned.", icon: "rank", match: (path: string) => path.startsWith("/learn/ranking") },
   { to: "/learn/review", label: "Review", about: "Bookmarks and problems you flagged to revisit.", icon: "flag", match: (path: string) => path.startsWith("/learn/review") },
 ];
 
@@ -138,6 +140,7 @@ function Pulse() {
   const circ = 2 * Math.PI * radius;
   const days = streakEndingToday(state.activity);
   const best = longestStreak(state.activity);
+  const reward = rewardsFor(state);
   const now = new Date();
   const year = now.getFullYear();
   const month = now.getMonth();
@@ -200,6 +203,10 @@ function Pulse() {
       ) : null}
       <p className="muted">
         <b style={{ color: "var(--text)" }}>{days}</b> day streak · longest {best}
+      </p>
+      <p className="muted">
+        <b style={{ color: "var(--text)" }}>{reward.marks}</b> marks · {reward.title}
+        {reward.nextBadge ? <span className="faint"> · next {reward.nextBadge.title}</span> : null}
       </p>
       <Link to="/learn/courses" className="btn-ghost">
         All courses
@@ -360,6 +367,7 @@ function Icon({ name }: { name: string }) {
     cap: "M3 10l9-4 9 4-9 4-9-4zM7 12.2V16c1.6 1.2 3.6 1.8 5 1.8s3.4-.6 5-1.8v-3.8",
     term: "M6 8l4 4-4 4M12 16h6",
     flag: "M6 4v16M6 5h9l-1.5 3L15 11H6",
+    rank: "M7 20V10M12 20V4M17 20v-6",
     py: "M8 16c1.5-4 3-4 4-7 1 3 2.5 3 4 7M9 8h.01M15 8h.01M9 12c.8.8 1.6 1 3 1s2.2-.2 3-1",
   };
   return (

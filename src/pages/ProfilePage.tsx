@@ -5,6 +5,7 @@ import { assignmentProblems, onSheet, problems, puzzles, readings, sheetTopics }
 import { pythonConcepts, pythonProblems } from "../data/python";
 import { isLang, languageOptions } from "../lib/languages";
 import { longestStreak, streakEndingToday, useStore } from "../lib/store";
+import { RewardPanel } from "./Rewards";
 
 const levels = ["easy", "medium", "hard"] as const;
 
@@ -111,7 +112,8 @@ export function ProfilePage() {
 
         <div>
           <h2>Your progress</h2>
-      <p className="muted">Each room keeps its own count.</p>
+      <p className="muted">Each room keeps its own count. Marks add up across all of them.</p>
+      <RewardPanel />
 
       <div className="profile-board">
         <section className="card profile-card">

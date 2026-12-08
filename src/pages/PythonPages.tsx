@@ -19,6 +19,7 @@ import { runOnServer, type RunResult } from "../lib/runner";
 import { longestStreak, streakEndingToday, useStore } from "../lib/store";
 import { NoteBox } from "./bits";
 import { ProblemStatement, statementForCode } from "./ProblemStatement";
+import { RewardPanel } from "./Rewards";
 import { Compiler, RunConsole } from "./CodeEditor";
 
 export function PythonCoursePage() {
@@ -428,8 +429,9 @@ export function CoursesPage() {
       </h1>
       <p className="muted" style={{ maxWidth: 680 }}>
         Open a course from this page. Python is the language course. Aptitude, puzzles, and the practice pad live here too. Frontend, backend, databases, and AI will take a card here when the lessons
-        are ready. A streak grows on any day you pass a question, solve a problem, or mark a lesson watched.
+        are ready. A streak grows on any day you pass a question, solve a problem, or mark a lesson watched. Marks grow from that same work.
       </p>
+      <RewardPanel />
       <div className="card" style={{ padding: 16, marginTop: 16 }}>
         <div className="spread">
           <div>
