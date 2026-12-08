@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { ObjectId, type Collection } from "mongodb";
-import { database, logError } from "./db.ts";
+import { database, loadLocalEnv, logError } from "./db.ts";
 import {
   allow,
   appendSetCookie,
@@ -207,6 +207,7 @@ async function githubIdentity(
 }
 
 function credentials(provider: Provider): { id: string; secret: string } | null {
+  loadLocalEnv();
   const id = process.env[provider === "google" ? "GOOGLE_CLIENT_ID" : "GITHUB_CLIENT_ID"]?.trim() ?? "";
   const secret = process.env[provider === "google" ? "GOOGLE_CLIENT_SECRET" : "GITHUB_CLIENT_SECRET"]?.trim() ?? "";
   if (!id || !secret) return null;
