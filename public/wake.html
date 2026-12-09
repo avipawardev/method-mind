@@ -6,10 +6,10 @@
     <meta name="robots" content="noindex" />
     <title>Loading MethodMind</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=22c55d" />
-    <link rel="stylesheet" href="/wake.css" />
+    <link rel="stylesheet" href="/wake.css?v=2" />
   </head>
   <body>
-    <main class="wake" role="status" aria-live="polite">
+    <main class="wake">
       <div class="mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none">
           <path d="M9.2 4.8A2.7 2.7 0 0 0 6.6 7.2 2.5 2.5 0 0 0 4.4 9.6c0 1 .6 1.9 1.5 2.3a2.4 2.4 0 0 0 1.1 2.6A2.8 2.8 0 0 0 10 17.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
@@ -20,10 +20,25 @@
         </svg>
       </div>
       <p class="brand">MethodMind</p>
-      <h1>Loading the classroom</h1>
-      <p class="note" data-note>The app is waking up. This usually takes under a minute.</p>
+      <h1>Starting the classroom</h1>
+      <div role="status" aria-live="polite">
+        <p class="note" data-note>The free server sleeps after a quiet spell. Starting it again can take a few minutes. This page opens MethodMind by itself when it is ready.</p>
+        <p class="clock"><span data-clock>0:00</span> waited</p>
+      </div>
       <div class="bar" aria-hidden="true"><span></span></div>
+
+      <section class="warm" aria-labelledby="warm-title">
+        <header>
+          <h2 id="warm-title">Warm up while you wait</h2>
+          <span class="score" data-score>0 correct</span>
+        </header>
+        <p class="topic" data-topic></p>
+        <p class="question" data-question></p>
+        <div class="choices" data-choices></div>
+        <p class="why" data-why hidden></p>
+        <button type="button" class="next" data-next hidden>Next question</button>
+      </section>
     </main>
-    <script src="/wake.js"></script>
+    <script src="/wake.js?v=2"></script>
   </body>
 </html>

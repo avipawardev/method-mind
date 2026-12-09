@@ -1,5 +1,5 @@
-const CACHE = "mm-wake-1";
-const SHELL = ["/wake.html", "/wake.css", "/wake.js"];
+const CACHE = "mm-wake-2";
+const SHELL = ["/wake.html", "/wake.css?v=2", "/wake.js?v=2"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
@@ -51,8 +51,20 @@ async function navigation(request) {
   return late || fetch(request);
 }
 
+async function shellAsset(request) {
+  const cache = await caches.open(CACHE);
+  const hit = await cache.match(request);
+  return hit || fetch(request);
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
-  if (request.mode !== "navigate" || request.method !== "GET") return;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin === self.location.origin && request.mode !== "navigate" && SHELL.includes(url.pathname + url.search)) {
+    event.respondWith(shellAsset(request));
+    return;
+  }
+  if (request.mode !== "navigate") return;
   event.respondWith(navigation(request));
 });
