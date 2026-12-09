@@ -33,6 +33,7 @@ import {
 import { beginOAuth, finishOAuth } from "./oauth.ts";
 import { parseProgress, type StoredProgress } from "./progress.ts";
 import { accountMarks, botStudents, rankStudents } from "./ranking.ts";
+import { listSupport, openSupport, replySupport, type SupportDoc } from "./support.ts";
 
 type UserDoc = {
   _id: ObjectId;
@@ -106,6 +107,7 @@ async function collections(): Promise<{
   users: Collection<UserDoc>;
   sessions: Collection<SessionDoc>;
   progress: Collection<ProgressDoc>;
+  support: Collection<SupportDoc>;
 } | null> {
   try {
     const db = await database();
@@ -113,6 +115,7 @@ async function collections(): Promise<{
       users: db.collection<UserDoc>("users"),
       sessions: db.collection<SessionDoc>("sessions"),
       progress: db.collection<ProgressDoc>("progress"),
+      support: db.collection<SupportDoc>("support"),
     };
   } catch (error) {
     logError(error);
@@ -543,6 +546,54 @@ async function ranking(req: IncomingMessage, res: ServerResponse) {
   sendJson(res, 200, { rows: rankStudents([...botStudents, ...real]) });
 }
 
+async function supportList(req: IncomingMessage, res: ServerResponse) {
+  if (!allow(`support-read:${clientIp(req)}`, 60, MINUTE)) {
+    sendJson(res, 429, { error: "Too many requests. Try again in a minute." });
+    return;
+  }
+  const db = await collections();
+  if (!db) {
+    sendJson(res, 503, { error: "The account service is unavailable." });
+    return;
+  }
+  const user = await userFromCookie(req, res, db.sessions, db.users);
+  if (!user) {
+    sendJson(res, 401, { error: "Sign in to continue." });
+    return;
+  }
+  await listSupport(res, user, db.users as never, db.support);
+}
+
+async function supportOpen(req: IncomingMessage, res: ServerResponse) {
+  if (!guardWrite(req, res)) return;
+  const db = await collections();
+  if (!db) {
+    sendJson(res, 503, { error: "The account service is unavailable." });
+    return;
+  }
+  const user = await userFromCookie(req, res, db.sessions, db.users);
+  if (!user) {
+    sendJson(res, 401, { error: "Sign in to continue." });
+    return;
+  }
+  await openSupport(req, res, user, db.support);
+}
+
+async function supportReply(req: IncomingMessage, res: ServerResponse) {
+  if (!guardWrite(req, res)) return;
+  const db = await collections();
+  if (!db) {
+    sendJson(res, 503, { error: "The account service is unavailable." });
+    return;
+  }
+  const user = await userFromCookie(req, res, db.sessions, db.users);
+  if (!user) {
+    sendJson(res, 401, { error: "Sign in to continue." });
+    return;
+  }
+  await replySupport(req, res, user, db.support);
+}
+
 export async function handleApi(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const path = pathOf(req);
   if (path === "/health") {
@@ -597,6 +648,18 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     }
     if (path === "/api/ranking" && req.method === "GET") {
       await ranking(req, res);
+      return true;
+    }
+    if (path === "/api/support" && req.method === "GET") {
+      await supportList(req, res);
+      return true;
+    }
+    if (path === "/api/support" && req.method === "POST") {
+      await supportOpen(req, res);
+      return true;
+    }
+    if (path === "/api/support/reply" && req.method === "POST") {
+      await supportReply(req, res);
       return true;
     }
     sendJson(res, 404, { error: "Not found." });

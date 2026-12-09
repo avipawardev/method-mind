@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useMatch } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { assignmentProblems, onSheet, problems, puzzles, readings, sheetTopics } from "../data";
@@ -47,12 +48,21 @@ const links = [
   },
   { to: "/learn/ranking", label: "Ranking", about: "Students ordered by the marks they have earned.", icon: "rank", match: (path: string) => path.startsWith("/learn/ranking") },
   { to: "/learn/review", label: "Review", about: "Bookmarks and problems you flagged to revisit.", icon: "flag", match: (path: string) => path.startsWith("/learn/review") },
+  { to: "/learn/support", label: "Support", about: "Ask for help, or report a bug. The reply stays on your account.", icon: "support", match: (path: string) => path.startsWith("/learn/support") },
 ];
 
 export function LearnLayout() {
   const auth = useAuth();
   const { ready, loadError } = useStore();
   const { pathname, search } = useLocation();
+  useEffect(() => {
+    if (pathname.startsWith("/learn/support")) return;
+    try {
+      sessionStorage.setItem("support-from", `${pathname}${search}`);
+    } catch {
+      /* The last page is optional. */
+    }
+  }, [pathname, search]);
   const practiceMatch = useMatch("/learn/practice/:problemId");
   const sandboxMatch = useMatch("/learn/sandbox");
   const topicMatch = useMatch("/learn/topic/:topicId");
@@ -368,6 +378,7 @@ function Icon({ name }: { name: string }) {
     term: "M6 8l4 4-4 4M12 16h6",
     flag: "M6 4v16M6 5h9l-1.5 3L15 11H6",
     rank: "M7 20V10M12 20V4M17 20v-6",
+    support: "M5 7h14v9H8l-3 3V7z",
     py: "M8 16c1.5-4 3-4 4-7 1 3 2.5 3 4 7M9 8h.01M15 8h.01M9 12c.8.8 1.6 1 3 1s2.2-.2 3-1",
   };
   return (

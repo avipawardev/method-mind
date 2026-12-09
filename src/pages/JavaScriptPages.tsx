@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import {
   javascriptConceptById,
@@ -12,13 +12,15 @@ import {
   type JsPageProblem,
   type JsProblem,
 } from "../data/javascript";
-import { runUserCode, showValue } from "../lib/runner";
+import { runUserCode } from "../lib/runner";
 import { longestStreak, streakEndingToday, useStore, type Submission } from "../lib/store";
 import { htmlDocument } from "../data/htmlDocument";
 import { Marked, ProblemStatement, statementForJs } from "./ProblemStatement";
 import { NoteBox } from "./bits";
+import { SolveColumn } from "./CaseList";
 import { CodeEditor } from "./CodeEditor";
 import { WebBench, type PageResult } from "./WebBench";
+import { DeskSplit } from "./AssignmentDesk";
 
 const padHtml = htmlDocument(`<h1>Hello</h1>\n<p id="out">Change me from JavaScript.</p>\n<button id="go" type="button">Run</button>`);
 const padCss = `body { font-family: sans-serif; margin: 24px; }\nbutton { font: inherit; padding: 8px 12px; }\n`;
@@ -255,18 +257,40 @@ export function JavaScriptDesk() {
 
 function Desk({ concept, items }: { concept: JsConcept; items: Item[] }) {
   const [params, setParams] = useSearchParams();
-  const { state, pickChoice, clearChoice, tryItem, saveSubmission, setDraft } = useStore();
+  const { state, pickChoice, gradeChecks, clearChoice, tryItem, saveSubmission, setDraft } = useStore();
+  const lessonKey = `js:${concept.id}`;
+  const [graded, setGraded] = useState(() => sessionStorage.getItem(`desk-grade:${lessonKey}`) === "1");
+  const [statementWidth, setStatementWidth] = useState(420);
   const rawIndex = Number(params.get("q") ?? "0");
   const index = Number.isFinite(rawIndex) ? Math.min(Math.max(Math.trunc(rawIndex), 0), items.length - 1) : 0;
   const item = items[index];
   const finished = items.every((entry) =>
     entry.kind === "mcq" ? state.checks.includes(entry.check.id) : Boolean(state.solved[entry.problem.id]),
   );
+  const coding = item.kind === "code";
 
   function go(next: number) {
     const query = new URLSearchParams(params);
     query.set("q", String(Math.min(Math.max(next, 0), items.length - 1)));
     setParams(query, { replace: true });
+  }
+
+  function choose(id: string, choice: number, answer: number) {
+    if (graded) gradeChecks([{ id, index: choice, correct: choice === answer }]);
+    else pickChoice(id, choice, false);
+  }
+
+  function submitLesson() {
+    gradeChecks(
+      items.flatMap((entry) => {
+        if (entry.kind !== "mcq") return [];
+        const pick = state.picks[entry.check.id];
+        if (pick === undefined) return [];
+        return [{ id: entry.check.id, index: pick, correct: pick === entry.check.answer }];
+      }),
+    );
+    setGraded(true);
+    sessionStorage.setItem(`desk-grade:${lessonKey}`, "1");
   }
 
   return (
@@ -278,23 +302,34 @@ function Desk({ concept, items }: { concept: JsConcept; items: Item[] }) {
           </Link>
           <strong>Assignments</strong>
         </div>
-        <Link to={`/learn/javascript/${concept.id}`} className={finished ? "btn-green" : "btn-ghost"}>
-          Back to the lesson
-        </Link>
+        {graded ? (
+          <Link to={`/learn/javascript/${concept.id}`} className={finished ? "btn-green" : "btn-ghost"}>
+            Back to the lesson
+          </Link>
+        ) : (
+          <button type="button" className="btn-green" onClick={submitLesson}>
+            Submit lesson
+          </button>
+        )}
       </header>
-      <div className={item.kind === "mcq" ? "desk-body mcq" : item.kind === "code" && item.problem.kind === "page" ? "desk-body page" : "desk-body"}>
+      <div
+        className={item.kind === "mcq" ? "desk-body mcq" : item.problem.kind === "page" ? "desk-body page code" : "desk-body code"}
+        style={coding ? ({ "--statement": `${statementWidth}px`, "--palette": item.problem.kind === "page" ? "168px" : "210px" } as CSSProperties) : undefined}
+      >
         {item.kind === "mcq" ? (
           <Mcq
             number={index + 1}
             check={item.check}
             pick={state.picks[item.check.id]}
-            onPick={(choice) => pickChoice(item.check.id, choice, choice === item.check.answer)}
+            reveal={graded}
+            onPick={(choice) => choose(item.check.id, choice, item.check.answer)}
             onClear={() => clearChoice(item.check.id)}
           />
         ) : item.problem.kind === "page" ? (
           <PagePane
             key={item.problem.id}
             problem={item.problem}
+            splitter={<DeskSplit onDrag={(delta) => setStatementWidth((current) => Math.min(Math.max(current + delta, 240), 820))} />}
             drafts={state.drafts}
             submission={state.submissions[item.problem.id]}
             onDraft={setDraft}
@@ -305,6 +340,7 @@ function Desk({ concept, items }: { concept: JsConcept; items: Item[] }) {
           <FunctionPane
             key={item.problem.id}
             problem={item.problem}
+            splitter={<DeskSplit onDrag={(delta) => setStatementWidth((current) => Math.min(Math.max(current + delta, 240), 820))} />}
             drafts={state.drafts}
             submission={state.submissions[item.problem.id]}
             onDraft={setDraft}
@@ -317,10 +353,12 @@ function Desk({ concept, items }: { concept: JsConcept; items: Item[] }) {
           <div className="desk-numbers">
             {items.map((entry, entryIndex) => {
               const id = entry.kind === "mcq" ? entry.check.id : entry.problem.id;
+              const attempted = entry.kind === "mcq" ? state.picks[id] !== undefined : Boolean(state.solved[id] || state.submissions[id]);
               const ok = entry.kind === "mcq" ? state.checks.includes(id) : Boolean(state.solved[id]);
               const classes = ["q-num"];
               if (entryIndex === index) classes.push("current");
-              if (ok) classes.push("ok");
+              if (graded && ok) classes.push("ok");
+              else if (attempted) classes.push("tried");
               return (
                 <button key={id} type="button" className={classes.join(" ")} onClick={() => go(entryIndex)}>
                   {entryIndex + 1}
@@ -332,7 +370,7 @@ function Desk({ concept, items }: { concept: JsConcept; items: Item[] }) {
       </div>
       <footer className="desk-foot">
         <span className="faint">
-          {index + 1} / {items.length}
+          {graded ? `Score: ${items.filter((entry) => (entry.kind === "mcq" ? state.checks.includes(entry.check.id) : Boolean(state.solved[entry.problem.id]))).length} of ${items.length}` : "Answer the questions and assignments, then submit the lesson to see the score."} · {index + 1} / {items.length}
         </span>
         <div className="btn-row">
           <button type="button" className="btn-ghost" disabled={index === 0} onClick={() => go(index - 1)}>
@@ -351,16 +389,17 @@ function Mcq({
   number,
   check,
   pick,
+  reveal,
   onPick,
   onClear,
 }: {
   number: number;
   check: JsCheck;
   pick: number | undefined;
+  reveal: boolean;
   onPick: (index: number) => void;
   onClear: () => void;
 }) {
-  const answered = pick !== undefined;
   return (
     <section className="desk-statement">
       <p className="kicker">MCQ · select one</p>
@@ -369,7 +408,7 @@ function Mcq({
       <div className="choices">
         {check.choices.map((choice, choiceIndex) => {
           const on = pick === choiceIndex;
-          const mark = answered && choiceIndex === check.answer ? "good" : on && choiceIndex !== check.answer ? "bad" : "";
+          const mark = !reveal ? (on ? "on" : "") : choiceIndex === check.answer ? "good" : on ? "bad" : "";
           return (
             <label key={choice} className={`choice ${mark}`}>
               <input type="radio" name={check.id} checked={on} onChange={() => onPick(choiceIndex)} />
@@ -381,7 +420,7 @@ function Mcq({
       <button type="button" className="text-btn" onClick={onClear}>
         Clear answer
       </button>
-      {answered ? <div className="callout">{pick === check.answer ? "That's the one. " : "Not that one. "}<Marked text={check.why} /></div> : null}
+      {reveal && pick !== undefined ? <div className="callout">{pick === check.answer ? "That's the one. " : "Not that one. "}<Marked text={check.why} /></div> : null}
     </section>
   );
 }
@@ -390,6 +429,7 @@ function FunctionPane({
   problem,
   drafts,
   submission,
+  splitter,
   onDraft,
   onRun,
   onSubmit,
@@ -397,6 +437,7 @@ function FunctionPane({
   problem: JsFunctionProblem;
   drafts: Record<string, string>;
   submission?: Submission;
+  splitter?: ReactNode;
   onDraft: (id: string, text: string) => void;
   onRun: () => void;
   onSubmit: (submission: Submission) => void;
@@ -406,9 +447,8 @@ function FunctionPane({
   const [error, setError] = useState("");
   const [logs, setLogs] = useState("");
   const [busy, setBusy] = useState(false);
-  const passed = results.length === problem.tests.length && results.every((result) => result.ok) && !error;
 
-  async function run() {
+  async function execute(record: boolean) {
     setBusy(true);
     onRun();
     const body = await runUserCode(code, problem.tests, "solve");
@@ -416,6 +456,7 @@ function FunctionPane({
     setResults(body.results);
     setLogs(body.logs.join("\n"));
     setError(body.error ?? "");
+    if (!record) return;
     const correct = body.results.filter((result) => result.ok).length;
     onSubmit({
       code,
@@ -432,55 +473,41 @@ function FunctionPane({
     <>
       <section className="desk-statement">
         <h2>{problem.title}</h2>
+        <p className={`diff ${problem.difficulty}`}>{problem.difficulty}</p>
         <ProblemStatement statement={statementForJs(problem)} />
-        <p className="faint">
-          <span className={`badge ${problem.difficulty}`}>{problem.difficulty}</span>
-        </p>
       </section>
-      <section className="desk-work">
-        <div className="desk-editor-bar">
-          <span className="lang-lock">JavaScript</span>
-          <span className="faint">Paste is off. Type the function.</span>
-          <button type="button" className="btn-ghost desk-reset" onClick={() => { setCode(problem.starter); onDraft(`${problem.id}:javascript`, problem.starter); }}>
-            Reset
-          </button>
-        </div>
-        <CodeEditor
-          code={code}
-          language="javascript"
-          readOnly={false}
-          onChange={(next) => {
-            setCode(next);
-            onDraft(`${problem.id}:javascript`, next);
-          }}
-          onRun={() => void run()}
-        />
-        <div className="desk-status">
-          <div>
-            {error ? <div className="hard desk-pass">{error}</div> : null}
-            {results.length > 0 ? (
-              <div className={passed ? "green desk-pass" : "hard desk-pass"}>
-                Test cases passed: {results.filter((result) => result.ok).length}/{problem.tests.length}
-              </div>
-            ) : (
-              <div className="faint">Run the cases. A passing run is saved.</div>
-            )}
-            <div className="fn-console" aria-label="Console">
-              <span className="faint">Console</span>
-              {logs ? <pre>{logs}</pre> : <p className="faint">console.log prints here.</p>}
+      {splitter}
+      <SolveColumn
+        editor={
+          <div className="desk-editor">
+            <div className="desk-editor-bar">
+              <span className="lang-lock">JavaScript</span>
+              <span className="faint">Paste is off. Type the function.</span>
+              <button type="button" className="btn-ghost desk-reset" onClick={() => { setCode(problem.starter); onDraft(`${problem.id}:javascript`, problem.starter); }}>
+                Reset
+              </button>
             </div>
-            {results.map((result, resultIndex) => (
-              <div key={resultIndex} className={result.ok ? "green" : "hard"}>
-                {result.ok ? "Pass" : "Fail"} · {problem.tests[resultIndex] ? (problem.tests[resultIndex].args.length === 0 ? "solve()" : `solve(${problem.tests[resultIndex].args.map((arg) => showValue(arg)).join(", ")})`) : `case ${resultIndex + 1}`}
-                {result.error ? ` · ${result.error}` : ` · got ${showValue(result.got)} · expected ${showValue(result.expected)}`}
-              </div>
-            ))}
+            <CodeEditor
+              code={code}
+              language="javascript"
+              readOnly={false}
+              onChange={(next) => {
+                setCode(next);
+                onDraft(`${problem.id}:javascript`, next);
+              }}
+              onRun={() => void execute(false)}
+            />
           </div>
-          <button type="button" className="btn-green" disabled={busy} onClick={() => void run()}>
-            {busy ? "Running" : "Run code"}
-          </button>
-        </div>
-      </section>
+        }
+        starter={problem.starter}
+        tests={problem.tests}
+        results={results}
+        note={error || logs}
+        running={busy}
+        solved={Boolean(submission?.passed)}
+        onRun={() => void execute(false)}
+        onSubmit={() => void execute(true)}
+      />
     </>
   );
 }
@@ -489,6 +516,7 @@ function PagePane({
   problem,
   drafts,
   submission,
+  splitter,
   onDraft,
   onRun,
   onSubmit,
@@ -496,6 +524,7 @@ function PagePane({
   problem: JsPageProblem;
   drafts: Record<string, string>;
   submission?: Submission;
+  splitter?: ReactNode;
   onDraft: (id: string, text: string) => void;
   onRun: () => void;
   onSubmit: (submission: Submission) => void;
@@ -526,11 +555,10 @@ function PagePane({
     <>
       <section className="desk-statement">
         <h2>{problem.title}</h2>
+        <p className={`diff ${problem.difficulty}`}>{problem.difficulty}</p>
         <ProblemStatement statement={statementForJs(problem)} />
-        <p className="faint">
-          <span className={`badge ${problem.difficulty}`}>{problem.difficulty}</span>
-        </p>
       </section>
+      {splitter}
       <section className="desk-work">
         <WebBench
           html={html}

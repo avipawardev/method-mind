@@ -204,6 +204,7 @@ type Store = {
   markWatched: (id: string) => void;
   tryItem: (id: string) => void;
   pickChoice: (id: string, index: number, correct: boolean) => void;
+  gradeChecks: (rows: { id: string; index: number; correct: boolean }[]) => void;
   clearChoice: (id: string) => void;
   saveSubmission: (id: string, submission: Submission) => void;
   setLang: (id: string, language: string) => void;
@@ -409,11 +410,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (!correct || current.checks.includes(id)) return { ...current, picks, tried };
           return { ...current, picks, tried, checks: [...current.checks, id], activity: bump(current.activity) };
         }),
+      gradeChecks: (rows) =>
+        setState((current) => {
+          const picks = { ...current.picks };
+          let checks = current.checks;
+          let tried = current.tried;
+          let activity = current.activity;
+          for (const row of rows) {
+            picks[row.id] = row.index;
+            if (!tried.includes(row.id)) tried = [...tried, row.id];
+            const has = checks.includes(row.id);
+            if (row.correct && !has) {
+              checks = [...checks, row.id];
+              activity = bump(activity);
+            } else if (!row.correct && has) {
+              checks = checks.filter((id) => id !== row.id);
+            }
+          }
+          return { ...current, picks, checks, tried, activity };
+        }),
       clearChoice: (id) =>
         setState((current) => {
           const picks = { ...current.picks };
           delete picks[id];
-          return { ...current, picks };
+          return { ...current, picks, checks: current.checks.filter((item) => item !== id) };
         }),
       saveSubmission: (id, submission) =>
         setState((current) => {

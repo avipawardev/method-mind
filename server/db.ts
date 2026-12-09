@@ -48,6 +48,8 @@ export function database(): Promise<Db> {
         await db.collection("sessions").createIndex({ tokenHash: 1 }, { unique: true });
         await db.collection("sessions").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
         await db.collection("progress").createIndex({ userId: 1 }, { unique: true });
+        await db.collection("support").createIndex({ userId: 1, updatedAt: -1 });
+        await db.collection("support").createIndex({ updatedAt: -1 });
         console.log(`MongoDB connected (${db.databaseName})`);
         return db;
       })

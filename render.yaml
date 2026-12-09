@@ -20,3 +20,5 @@ services:
         sync: false
       - key: GITHUB_CLIENT_SECRET
         sync: false
+      - key: SUPPORT_ADMINS
+        sync: false

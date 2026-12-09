@@ -1,4 +1,5 @@
 import { concepts, modules, problems } from "./javascriptCourse";
+import { withMoreTests } from "./moreTests";
 
 export type JsDifficulty = "easy" | "medium" | "hard";
 
@@ -72,7 +73,7 @@ export type JsModule = { id: string; title: string; blurb: string };
 
 export const javascriptModules = modules as JsModule[];
 export const javascriptConcepts = concepts as JsConcept[];
-export const javascriptProblems = problems as JsProblem[];
+export const javascriptProblems = (problems as JsProblem[]).map((problem) => (problem.kind === "function" ? withMoreTests("js", problem) : problem));
 
 export function javascriptConceptById(id: string): JsConcept | undefined {
   return javascriptConcepts.find((concept) => concept.id === id);
