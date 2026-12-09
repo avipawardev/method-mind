@@ -214,6 +214,11 @@ function credentials(provider: Provider): { id: string; secret: string } | null 
   return { id, secret };
 }
 
+function allowedPublicHost(host: string): boolean {
+  const hostname = host.split(":")[0]?.toLowerCase() ?? "";
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "method-mind.onrender.com";
+}
+
 function publicOrigin(req: IncomingMessage): string | null {
   const configured = process.env.PUBLIC_ORIGIN?.trim().replace(/\/$/, "") ?? "";
   if (configured) {
@@ -226,17 +231,15 @@ function publicOrigin(req: IncomingMessage): string | null {
     }
   }
   const forwardedHost = req.headers["x-forwarded-host"];
-  const host = (typeof forwardedHost === "string" ? forwardedHost.split(",")[0]?.trim() : req.headers.host) ?? "";
+  const forwarded = typeof forwardedHost === "string" ? (forwardedHost.split(",").map((part) => part.trim()).filter(Boolean).at(-1) ?? "") : "";
+  const hostHeader = req.headers.host ?? "";
+  const host = allowedPublicHost(hostHeader) ? hostHeader : allowedPublicHost(forwarded) ? forwarded : "";
   const hostname = host.split(":")[0]?.toLowerCase() ?? "";
-  if (hostname !== "localhost" && hostname !== "127.0.0.1" && hostname !== "method-mind.onrender.com") return null;
+  if (!hostname) return null;
   const forwardedProto = req.headers["x-forwarded-proto"];
-  const proto =
-    typeof forwardedProto === "string"
-      ? forwardedProto.split(",")[0]?.trim()
-      : hostname === "method-mind.onrender.com"
-        ? "https"
-        : "http";
-  if (proto !== "http" && proto !== "https") return null;
+  const forwardedProtoValue =
+    typeof forwardedProto === "string" ? (forwardedProto.split(",").map((part) => part.trim()).filter(Boolean).at(-1) ?? "") : "";
+  const proto = hostname === "method-mind.onrender.com" ? "https" : forwardedProtoValue === "https" ? "https" : "http";
   return `${proto}://${host}`;
 }
 

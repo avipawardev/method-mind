@@ -1,6 +1,9 @@
 import { stripControls } from "./http.ts";
 
 const LANGS = new Set(["python", "javascript", "typescript", "java", "cpp", "c"]);
+// HTML assignments record a page submission. "page" is stored progress, not a language the runner executes.
+const SUBMISSION_LANGS = new Set([...LANGS, "page"]);
+const MAX_CASES = 80;
 
 export type StoredProgress = {
   name: string;
@@ -128,14 +131,14 @@ export function parseProgress(input: unknown): { ok: true; state: StoredProgress
     const row = record(item);
     if (!safeKey(key, 120) || !row) return { ok: false };
     if (typeof row.code !== "string" || row.code.length > 60_000) return { ok: false };
-    if (typeof row.language !== "string" || !LANGS.has(row.language)) return { ok: false };
+    if (typeof row.language !== "string" || !SUBMISSION_LANGS.has(row.language)) return { ok: false };
     if (typeof row.at !== "string" || row.at.length > 40) return { ok: false };
     if (typeof row.passed !== "boolean") return { ok: false };
     if (typeof row.correct !== "number" || typeof row.total !== "number") return { ok: false };
-    if (!Number.isFinite(row.correct) || !Number.isFinite(row.total) || row.correct < 0 || row.total < 0 || row.total > 40) {
+    if (!Number.isFinite(row.correct) || !Number.isFinite(row.total) || row.correct < 0 || row.total < 0 || row.total > MAX_CASES) {
       return { ok: false };
     }
-    if (!Array.isArray(row.results) || row.results.length > 40) return { ok: false };
+    if (!Array.isArray(row.results) || row.results.length > MAX_CASES) return { ok: false };
     const results: StoredProgress["submissions"][string]["results"] = [];
     for (const result of row.results) {
       const entry = record(result);
@@ -185,5 +188,74 @@ export function parseProgress(input: unknown): { ok: true; state: StoredProgress
       sandbox: source.sandbox,
       pythonPad: source.pythonPad,
     },
+  };
+}
+
+export function hasSavedWork(state: StoredProgress): boolean {
+  return (
+    Object.keys(state.solved).length > 0 ||
+    Object.keys(state.hints).length > 0 ||
+    Object.keys(state.notes).length > 0 ||
+    Object.keys(state.drafts).length > 0 ||
+    Object.keys(state.submissions).length > 0 ||
+    Object.keys(state.picks).length > 0 ||
+    Object.keys(state.langs).length > 0 ||
+    Object.keys(state.activity).length > 0 ||
+    state.bookmarks.length > 0 ||
+    state.flags.length > 0 ||
+    state.checks.length > 0 ||
+    state.puzzles.length > 0 ||
+    state.watched.length > 0 ||
+    state.tried.length > 0
+  );
+}
+
+function unionIds(left: string[], right: string[]): string[] {
+  return [...new Set([...left, ...right])];
+}
+
+function maxCounts(left: Record<string, number>, right: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = { ...left };
+  for (const [key, count] of Object.entries(right)) out[key] = Math.max(out[key] ?? 0, count);
+  return out;
+}
+
+function unionSolved(left: StoredProgress["solved"], right: StoredProgress["solved"]): StoredProgress["solved"] {
+  const out: StoredProgress["solved"] = { ...left };
+  for (const [id, row] of Object.entries(right)) {
+    const prior = out[id];
+    if (!prior) out[id] = row;
+    else out[id] = { at: prior.at < row.at ? prior.at : row.at, withHint: prior.withHint || row.withHint };
+  }
+  return out;
+}
+
+function mergeSubmissions(
+  existing: StoredProgress["submissions"],
+  incoming: StoredProgress["submissions"],
+): StoredProgress["submissions"] {
+  const out: StoredProgress["submissions"] = { ...existing };
+  for (const [id, row] of Object.entries(incoming)) {
+    const prior = out[id];
+    if (!prior || row.at >= prior.at) out[id] = row;
+  }
+  return out;
+}
+
+/** Keep work already stored for this student. A newer save can add to it and can update answers, notes, and code. */
+export function mergeStored(existing: StoredProgress, incoming: StoredProgress): StoredProgress {
+  return {
+    ...incoming,
+    name: incoming.name || existing.name,
+    solved: unionSolved(existing.solved, incoming.solved),
+    hints: maxCounts(existing.hints, incoming.hints),
+    notes: { ...existing.notes, ...incoming.notes },
+    drafts: { ...existing.drafts, ...incoming.drafts },
+    puzzles: unionIds(existing.puzzles, incoming.puzzles),
+    watched: unionIds(existing.watched, incoming.watched),
+    tried: unionIds(existing.tried, incoming.tried),
+    langs: { ...existing.langs, ...incoming.langs },
+    submissions: mergeSubmissions(existing.submissions, incoming.submissions),
+    activity: maxCounts(existing.activity, incoming.activity),
   };
 }

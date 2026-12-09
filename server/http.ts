@@ -1,6 +1,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { promisify } from "node:util";
+import { gzipSync } from "node:zlib";
 
 const scryptAsync = promisify(scrypt);
 
@@ -27,25 +28,28 @@ const buckets = new Map<string, Bucket>();
 
 export function allow(key: string, max: number, windowMs: number): boolean {
   const now = Date.now();
-  const bucket = buckets.get(key);
-  if (!bucket || bucket.reset <= now) {
-    buckets.set(key, { count: 1, reset: now + windowMs });
-  } else {
-    bucket.count += 1;
-    if (bucket.count > max) return false;
-  }
-  if (buckets.size > 5000) {
+  if (buckets.size > 2000) {
     for (const [entry, value] of buckets) {
       if (value.reset <= now) buckets.delete(entry);
     }
+    if (buckets.size > 4000) buckets.clear();
   }
-  return true;
+  const bucket = buckets.get(key);
+  if (!bucket || bucket.reset <= now) {
+    buckets.set(key, { count: 1, reset: now + windowMs });
+    return true;
+  }
+  bucket.count += 1;
+  return bucket.count <= max;
 }
 
 export function clientIp(req: IncomingMessage): string {
-  const forwarded = req.headers["x-forwarded-for"];
-  if (typeof forwarded === "string" && forwarded.trim()) {
-    return forwarded.split(",")[0]?.trim().slice(0, 64) || "unknown";
+  if (process.env.NODE_ENV === "production") {
+    const forwarded = req.headers["x-forwarded-for"];
+    if (typeof forwarded === "string" && forwarded.trim()) {
+      const last = forwarded.split(",").map((part) => part.trim()).filter(Boolean).at(-1) ?? "";
+      if (last) return last.slice(0, 64);
+    }
   }
   return req.socket.remoteAddress ?? "unknown";
 }
@@ -53,30 +57,54 @@ export function clientIp(req: IncomingMessage): string {
 export function sameOrigin(req: IncomingMessage): boolean {
   const origin = req.headers.origin;
   if (typeof origin !== "string" || !origin) return false;
-  const forwarded = req.headers["x-forwarded-host"];
-  const host = (typeof forwarded === "string" ? forwarded.split(",")[0]?.trim() : req.headers.host) ?? "";
+  let originHost = "";
   try {
-    return new URL(origin).host.toLowerCase() === host.toLowerCase();
+    originHost = new URL(origin).host.toLowerCase();
+  } catch {
+    return false;
+  }
+  const host = (req.headers.host ?? "").toLowerCase();
+  if (originHost === host) return true;
+  const configured = process.env.PUBLIC_ORIGIN?.trim();
+  if (!configured) return false;
+  try {
+    return new URL(configured).host.toLowerCase() === originHost;
   } catch {
     return false;
   }
 }
 
-export function sendJson(res: ServerResponse, status: number, body: unknown) {
-  res.statusCode = status;
-  res.setHeader("content-type", "application/json; charset=utf-8");
-  res.setHeader("cache-control", "no-store");
-  res.setHeader("x-content-type-options", "nosniff");
-  res.setHeader("referrer-policy", "strict-origin-when-cross-origin");
-  res.setHeader("x-frame-options", "DENY");
-  res.end(JSON.stringify(body));
+export function wantsGzip(req: IncomingMessage): boolean {
+  const header = req.headers["accept-encoding"];
+  return typeof header === "string" && /\bgzip\b/.test(header);
 }
 
-export function staticHeaders(res: ServerResponse, html: boolean) {
+export function securityHeaders(res: ServerResponse, html = false) {
   res.setHeader("x-content-type-options", "nosniff");
   res.setHeader("referrer-policy", "strict-origin-when-cross-origin");
   res.setHeader("x-frame-options", "DENY");
+  res.setHeader("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+  res.setHeader("cross-origin-opener-policy", "same-origin");
+  res.setHeader("cross-origin-resource-policy", "same-origin");
+  if (process.env.NODE_ENV === "production") {
+    res.setHeader("strict-transport-security", "max-age=31536000; includeSubDomains");
+  }
   if (html) res.setHeader("content-security-policy", CSP);
+}
+
+export function sendJson(res: ServerResponse, status: number, body: unknown) {
+  const json = JSON.stringify(body);
+  res.statusCode = status;
+  securityHeaders(res);
+  res.setHeader("content-type", "application/json; charset=utf-8");
+  res.setHeader("cache-control", "no-store");
+  if (json.length >= 2048 && wantsGzip(res.req)) {
+    res.setHeader("content-encoding", "gzip");
+    res.setHeader("vary", "accept-encoding");
+    res.end(gzipSync(json));
+    return;
+  }
+  res.end(json);
 }
 
 export async function readJson(req: IncomingMessage, limit: number): Promise<unknown> {

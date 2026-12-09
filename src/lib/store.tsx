@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useAuth } from "./auth";
+import { useAuth, type SaveResult } from "./auth";
+import { isLang } from "./languages";
 
 export type Solved = { at: string; withHint: boolean };
 
@@ -149,29 +150,79 @@ function hasWork(state: ProgressState): boolean {
   );
 }
 
-function mergeProgress(remote: ProgressState, local: ProgressState, keepRemoteTheme: boolean): ProgressState {
-  const activity: Record<string, number> = { ...local.activity };
-  for (const [day, count] of Object.entries(remote.activity)) activity[day] = Math.max(activity[day] ?? 0, count);
+function maxCounts(left: Record<string, number>, right: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = { ...left };
+  for (const [key, count] of Object.entries(right)) out[key] = Math.max(out[key] ?? 0, count);
+  return out;
+}
+
+function unionSolved(left: Record<string, Solved>, right: Record<string, Solved>): Record<string, Solved> {
+  const out: Record<string, Solved> = { ...left };
+  for (const [id, row] of Object.entries(right)) {
+    const prior = out[id];
+    if (!prior) out[id] = row;
+    else out[id] = { at: prior.at < row.at ? prior.at : row.at, withHint: prior.withHint || row.withHint };
+  }
+  return out;
+}
+
+function mergeSubmissions(
+  remote: Record<string, Submission>,
+  local: Record<string, Submission>,
+  preferLocal: boolean,
+): Record<string, Submission> {
+  const ids = new Set([...Object.keys(remote), ...Object.keys(local)]);
+  const out: Record<string, Submission> = {};
+  for (const id of ids) {
+    const saved = remote[id];
+    const here = local[id];
+    if (!saved || !here) {
+      const chosen = here ?? saved;
+      if (chosen) out[id] = chosen;
+      continue;
+    }
+    if (saved.at === here.at) out[id] = preferLocal ? here : saved;
+    else out[id] = saved.at > here.at ? saved : here;
+  }
+  return out;
+}
+
+function mergeProgress(
+  remote: ProgressState,
+  local: ProgressState,
+  options: { keepRemoteTheme: boolean; preferLocal: boolean },
+): ProgressState {
+  const { keepRemoteTheme, preferLocal } = options;
+  const overlay = <T,>(saved: Record<string, T>, here: Record<string, T>) => (preferLocal ? { ...saved, ...here } : { ...here, ...saved });
+  const sandbox = preferLocal && local.sandbox !== starterSandbox
+    ? local.sandbox
+    : remote.sandbox !== starterSandbox
+      ? remote.sandbox
+      : local.sandbox;
+  const pythonPad = preferLocal && local.pythonPad !== starterPython
+    ? local.pythonPad
+    : remote.pythonPad !== starterPython
+      ? remote.pythonPad
+      : local.pythonPad;
   return {
-    ...remote,
-    name: remote.name.trim() || local.name,
+    name: (preferLocal ? local.name.trim() || remote.name : remote.name.trim() || local.name).trim(),
     theme: keepRemoteTheme ? remote.theme : local.theme,
-    solved: { ...local.solved, ...remote.solved },
-    hints: { ...local.hints, ...remote.hints },
-    notes: { ...local.notes, ...remote.notes },
-    drafts: { ...local.drafts, ...remote.drafts },
-    bookmarks: [...new Set([...local.bookmarks, ...remote.bookmarks])],
-    flags: [...new Set([...local.flags, ...remote.flags])],
-    checks: [...new Set([...local.checks, ...remote.checks])],
-    puzzles: [...new Set([...local.puzzles, ...remote.puzzles])],
-    watched: [...new Set([...local.watched, ...remote.watched])],
-    tried: [...new Set([...local.tried, ...remote.tried])],
-    picks: { ...local.picks, ...remote.picks },
-    langs: { ...local.langs, ...remote.langs },
-    submissions: { ...local.submissions, ...remote.submissions },
-    activity,
-    sandbox: remote.sandbox !== starterSandbox ? remote.sandbox : local.sandbox,
-    pythonPad: remote.pythonPad !== starterPython ? remote.pythonPad : local.pythonPad,
+    solved: unionSolved(remote.solved, local.solved),
+    hints: maxCounts(remote.hints, local.hints),
+    notes: overlay(remote.notes, local.notes),
+    drafts: overlay(remote.drafts, local.drafts),
+    bookmarks: [...new Set([...remote.bookmarks, ...local.bookmarks])],
+    flags: [...new Set([...remote.flags, ...local.flags])],
+    checks: [...new Set([...remote.checks, ...local.checks])],
+    puzzles: [...new Set([...remote.puzzles, ...local.puzzles])],
+    watched: [...new Set([...remote.watched, ...local.watched])],
+    tried: [...new Set([...remote.tried, ...local.tried])],
+    picks: overlay(remote.picks, local.picks),
+    langs: overlay(remote.langs, local.langs),
+    submissions: mergeSubmissions(remote.submissions, local.submissions, preferLocal),
+    activity: maxCounts(remote.activity, local.activity),
+    sandbox,
+    pythonPad,
   };
 }
 
@@ -221,16 +272,43 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const stateRef = useRef(state);
   const skipSave = useRef(true);
+  const holdSave = useRef(false);
+  const reconciling = useRef(false);
   const seenUser = useRef<string | null>(null);
   const timer = useRef<number | null>(null);
   const abortRef = useRef<AbortController>(new AbortController());
   const saveRef = useRef(auth.saveProgress);
   const loadRef = useRef(auth.loadProgress);
+  const adoptRef = useRef<(local: ProgressState) => Promise<void>>(async () => {});
 
   useEffect(() => {
     stateRef.current = state;
     saveRef.current = auth.saveProgress;
     loadRef.current = auth.loadProgress;
+    adoptRef.current = async (local: ProgressState) => {
+      if (reconciling.current) return;
+      reconciling.current = true;
+      try {
+        const loaded = await loadRef.current();
+        if (!loaded.ok) return;
+        const remote = loaded.state ?? empty();
+        const merged = mergeProgress(remote, local, { keepRemoteTheme: false, preferLocal: true });
+        const rev = loaded.rev + 1;
+        if (rev > 1_000_000_000) return;
+        const result = await saveRef.current(merged, rev);
+        if (!result.ok || result.stale) return;
+        const storedRev = result.rev ?? rev;
+        const stored = result.state ?? merged;
+        localStorage.setItem(REV_KEY, String(storedRev));
+        localStorage.setItem(ACK_KEY, String(storedRev));
+        localStorage.setItem(KEY, JSON.stringify(stored));
+        skipSave.current = true;
+        stateRef.current = stored;
+        setState(stored);
+      } finally {
+        reconciling.current = false;
+      }
+    };
   }, [auth.loadProgress, auth.saveProgress, state]);
 
   useEffect(() => {
@@ -243,6 +321,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [auth.registerCancel]);
 
   useEffect(() => {
+    auth.registerFlush(async () => {
+      if (!seenUser.current) return;
+      if (timer.current !== null) {
+        window.clearTimeout(timer.current);
+        timer.current = null;
+      }
+      const rev = Number(localStorage.getItem(REV_KEY) ?? "0");
+      if (rev <= Number(localStorage.getItem(ACK_KEY) ?? "0")) return;
+      const result = await saveRef.current(stateRef.current, rev);
+      if (result.ok && !result.stale) {
+        const storedRev = result.rev ?? rev;
+        localStorage.setItem(ACK_KEY, String(storedRev));
+        if (result.state) {
+          localStorage.setItem(KEY, JSON.stringify(result.state));
+          stateRef.current = result.state;
+        }
+        return;
+      }
+      if (result.ok && result.stale) await adoptRef.current(stateRef.current);
+    });
+  }, [auth.registerFlush, auth.user]);
+
+  useEffect(() => {
     document.documentElement.dataset.theme = state.theme;
     localStorage.setItem(THEME_KEY, state.theme);
   }, [state.theme]);
@@ -252,10 +353,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let cancel = false;
     if (!auth.user) {
       if (seenUser.current) {
-        localStorage.removeItem(KEY);
+        const rev = Number(localStorage.getItem(REV_KEY) ?? "0");
+        const ack = Number(localStorage.getItem(ACK_KEY) ?? "0");
+        if (rev <= ack) localStorage.removeItem(KEY);
         localStorage.setItem(OWNER_KEY, seenUser.current);
       }
       seenUser.current = null;
+      holdSave.current = false;
       setLoadError(null);
       setState((current) => ({ ...empty(), theme: current.theme }));
       setReady(true);
@@ -271,24 +375,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (cancel || seenUser.current !== userId) return;
       if (!loaded.ok) {
         if (!loaded.unauthorized) setLoadError("Couldn't load your progress. Try again in a moment.");
+        const local = load();
+        holdSave.current = true;
+        if (localStorage.getItem(OWNER_KEY) === userId && hasWork(local)) {
+          skipSave.current = true;
+          setState(local.name.trim() ? local : { ...local, name: accountName });
+        }
         setReady(true);
         return;
       }
+      holdSave.current = false;
       const local = load();
       const owner = localStorage.getItem(OWNER_KEY);
       const remote = loaded.state ?? empty();
       const unsynced =
         owner === userId && Number(localStorage.getItem(REV_KEY) ?? "0") > Number(localStorage.getItem(ACK_KEY) ?? "0");
       const legacy = !owner && hasWork(local);
-      let next = unsynced ? local : legacy ? mergeProgress(remote, local, loaded.state !== null) : remote;
+      let next =
+        unsynced || legacy
+          ? mergeProgress(remote, local, { keepRemoteTheme: loaded.state !== null && !unsynced, preferLocal: true })
+          : remote;
       if (!next.name.trim() && accountName) next = { ...next, name: accountName };
       const shouldSave = legacy || unsynced || loaded.state === null;
       const rev = shouldSave ? loaded.rev + 1 : loaded.rev;
       localStorage.setItem(REV_KEY, String(rev));
       let saved = !shouldSave;
       if (shouldSave) {
-        saved = await saveRef.current(next, rev);
+        const result = await saveRef.current(next, rev);
         if (cancel || seenUser.current !== userId) return;
+        if (result.ok && !result.stale) {
+          saved = true;
+          if (result.state) next = result.state;
+        }
       }
       if (saved) localStorage.setItem(ACK_KEY, String(rev));
       if (!shouldSave || saved) localStorage.setItem(OWNER_KEY, userId);
@@ -304,6 +422,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!ready || !auth.user) return;
+    if (holdSave.current && !hasWork(state)) return;
     localStorage.setItem(KEY, JSON.stringify(state));
     if (skipSave.current) {
       skipSave.current = false;
@@ -311,14 +430,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     const rev = Number(localStorage.getItem(REV_KEY) ?? "0") + 1;
     localStorage.setItem(REV_KEY, String(rev));
+    if (holdSave.current) return;
     if (timer.current !== null) window.clearTimeout(timer.current);
+    abortRef.current.abort();
+    abortRef.current = new AbortController();
     const signal = abortRef.current.signal;
+    const snapshot = state;
+    const noteSave = (result: SaveResult) => {
+      if (!result.ok) return;
+      if (result.stale) {
+        void adoptRef.current(snapshot);
+        return;
+      }
+      const storedRev = result.rev ?? rev;
+      const acked = Number(localStorage.getItem(ACK_KEY) ?? "0");
+      if (storedRev > acked) localStorage.setItem(ACK_KEY, String(storedRev));
+      if (!result.state || stateRef.current !== snapshot) return;
+      if (JSON.stringify(result.state) === JSON.stringify(snapshot)) return;
+      localStorage.setItem(KEY, JSON.stringify(result.state));
+      localStorage.setItem(REV_KEY, String(storedRev));
+      skipSave.current = true;
+      stateRef.current = result.state;
+      setState(result.state);
+    };
     timer.current = window.setTimeout(() => {
       timer.current = null;
-      void saveRef.current(stateRef.current, rev, signal).then((ok) => {
-        if (!ok) return;
-        const acked = Number(localStorage.getItem(ACK_KEY) ?? "0");
-        if (rev > acked) localStorage.setItem(ACK_KEY, String(rev));
+      void saveRef.current(snapshot, rev, signal).then((result) => {
+        if (signal.aborted) return;
+        noteSave(result);
       });
     }, 400);
     return () => {
@@ -328,17 +467,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const flush = () => {
-      if (!auth.user || skipSave.current) return;
+      if (!auth.user || skipSave.current || holdSave.current) return;
       if (timer.current !== null) {
         window.clearTimeout(timer.current);
         timer.current = null;
       }
       const rev = Number(localStorage.getItem(REV_KEY) ?? "0");
       if (rev <= Number(localStorage.getItem(ACK_KEY) ?? "0")) return;
-      void saveRef.current(stateRef.current, rev).then((ok) => {
-        if (!ok) return;
+      const snapshot = stateRef.current;
+      void saveRef.current(snapshot, rev).then((result) => {
+        if (!result.ok) return;
+        if (result.stale) {
+          void adoptRef.current(snapshot);
+          return;
+        }
+        const storedRev = result.rev ?? rev;
         const acked = Number(localStorage.getItem(ACK_KEY) ?? "0");
-        if (rev > acked) localStorage.setItem(ACK_KEY, String(rev));
+        if (storedRev > acked) localStorage.setItem(ACK_KEY, String(storedRev));
       });
     };
     window.addEventListener("pagehide", flush);
@@ -452,7 +597,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             drafts: { ...current.drafts, [`${id}:${submission.language}`]: submission.code },
           };
         }),
-      setLang: (id, language) => setState((current) => ({ ...current, langs: { ...current.langs, [id]: language } })),
+      setLang: (id, language) =>
+        setState((current) => (isLang(language) ? { ...current, langs: { ...current.langs, [id]: language } } : current)),
       setSandbox: (code) => setState((current) => ({ ...current, sandbox: code })),
       setPythonPad: (code) => setState((current) => ({ ...current, pythonPad: code })),
     };

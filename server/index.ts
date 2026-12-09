@@ -2,8 +2,9 @@ import { createReadStream } from "node:fs";
 import { existsSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
+import { createGzip } from "node:zlib";
 import { handleApi } from "./api.ts";
-import { staticHeaders } from "./http.ts";
+import { securityHeaders, wantsGzip } from "./http.ts";
 
 const port = Number(process.env.PORT || 10000);
 const dist = resolve(import.meta.dirname, "../dist");
@@ -23,23 +24,44 @@ const MIME: Record<string, string> = {
 };
 
 function fileInDist(urlPath: string): string | null {
-  const pathname = decodeURIComponent((urlPath.split("?")[0] ?? "/")).replace(/\\/g, "/");
+  let pathname = "/";
+  try {
+    pathname = decodeURIComponent(urlPath.split("?")[0] ?? "/").replace(/\\/g, "/");
+  } catch {
+    return null;
+  }
   const relative = normalize(pathname).replace(/^(\.\.(\/|\\|$))+/, "").replace(/^[/\\]+/, "");
   const file = resolve(dist, relative);
   if (file !== dist && !file.startsWith(dist + sep)) return null;
   return file;
 }
 
-function serveFile(res: ServerResponse, method: string, file: string) {
+function compressible(file: string): boolean {
+  const ext = extname(file);
+  return ext === ".html" || ext === ".js" || ext === ".css" || ext === ".svg" || ext === ".json" || ext === ".txt" || ext === ".map";
+}
+
+function serveFile(req: IncomingMessage, res: ServerResponse, method: string, file: string) {
   const html = extname(file) === ".html";
-  staticHeaders(res, html);
+  const asset = file.includes(`${sep}assets${sep}`);
+  securityHeaders(res, html);
   res.statusCode = 200;
+  const fresh = html || file.endsWith(`${sep}sw.js`) || file.endsWith(`${sep}wake.js`);
   res.setHeader("content-type", MIME[extname(file)] ?? "application/octet-stream");
+  res.setHeader("cache-control", asset ? "public, max-age=31536000, immutable" : fresh ? "no-cache" : "public, max-age=3600");
+  if (html) res.setHeader("x-methodmind", "1");
   if (method === "HEAD") {
     res.end();
     return;
   }
-  createReadStream(file).pipe(res);
+  const stream = createReadStream(file);
+  if (wantsGzip(req) && compressible(file)) {
+    res.setHeader("content-encoding", "gzip");
+    res.setHeader("vary", "accept-encoding");
+    stream.pipe(createGzip({ level: 6 })).pipe(res);
+    return;
+  }
+  stream.pipe(res);
 }
 
 function serve(req: IncomingMessage, res: ServerResponse) {
@@ -49,11 +71,22 @@ function serve(req: IncomingMessage, res: ServerResponse) {
     try {
       if (await handleApi(req, res)) return;
     } catch (error) {
-      console.error(error instanceof Error ? error.message : "Request failed.");
-      if (!res.headersSent) {
-        res.statusCode = 500;
-        res.end("Request failed.");
+      if (res.headersSent) return;
+      securityHeaders(res);
+      const message = error instanceof Error ? error.message : "";
+      if (message === "Request is too large.") {
+        res.statusCode = 413;
+        res.end("Request is too large.");
+        return;
       }
+      if (error instanceof SyntaxError) {
+        res.statusCode = 400;
+        res.end("Send JSON.");
+        return;
+      }
+      console.error(message || "Request failed.");
+      res.statusCode = 500;
+      res.end("Request failed.");
       return;
     }
     if (req.method !== "GET" && req.method !== "HEAD") {
@@ -64,10 +97,11 @@ function serve(req: IncomingMessage, res: ServerResponse) {
 
     const candidate = fileInDist(url);
     if (candidate && existsSync(candidate) && statSync(candidate).isFile()) {
-      serveFile(res, req.method, candidate);
+      serveFile(req, res, req.method, candidate);
       return;
     }
     if (extname(path)) {
+      securityHeaders(res);
       res.statusCode = 404;
       res.end("Not found");
       return;
@@ -78,10 +112,14 @@ function serve(req: IncomingMessage, res: ServerResponse) {
       res.end("Build the site with npm run build before starting the server.");
       return;
     }
-    serveFile(res, req.method ?? "GET", index);
+    serveFile(req, res, req.method ?? "GET", index);
   })();
 }
 
-createServer(serve).listen(port, "0.0.0.0", () => {
+const server = createServer(serve);
+server.requestTimeout = 25_000;
+server.headersTimeout = 10_000;
+server.keepAliveTimeout = 5_000;
+server.listen(port, "0.0.0.0", () => {
   console.log(`MethodMind listening on ${port}`);
 });

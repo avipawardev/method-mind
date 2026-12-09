@@ -7,6 +7,7 @@ export type RankStudent = {
   marks: number;
   bot: boolean;
   you?: boolean;
+  userId?: string;
 };
 
 export type RankRow = RankStudent & {

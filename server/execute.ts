@@ -1,4 +1,5 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,11 +14,43 @@ export type RunResponse = {
 };
 
 const LANGS = new Set(["python", "javascript", "typescript", "java", "cpp", "c"]);
+const MAX_RUNS = 2;
+const prlimit = process.platform === "linux" && existsSync("/usr/bin/prlimit");
+
+let running = 0;
+const waiting: Array<() => void> = [];
+
+function acquireRunner(): Promise<boolean> {
+  if (running < MAX_RUNS) {
+    running += 1;
+    return Promise.resolve(true);
+  }
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      const index = waiting.indexOf(start);
+      if (index >= 0) waiting.splice(index, 1);
+      resolve(false);
+    }, 12_000);
+    const start = () => {
+      clearTimeout(timer);
+      running += 1;
+      resolve(true);
+    };
+    waiting.push(start);
+  });
+}
+
+function releaseRunner() {
+  running -= 1;
+  waiting.shift()?.();
+}
 
 export async function executeStudent(language: string, code: string, tests: RunCase[]): Promise<RunResponse> {
   if (!LANGS.has(language)) return { results: [], logs: [], error: "Choose a language from the list." };
   if (code.length > 60_000) return { results: [], logs: [], error: "That solution is too long." };
-  if (tests.length > 40) return { results: [], logs: [], error: "Too many tests." };
+  if (tests.length > 80) return { results: [], logs: [], error: "Too many tests." };
+  const slot = await acquireRunner();
+  if (!slot) return { results: [], logs: [], error: "The runner is busy. Wait a moment and run it again." };
   const dir = await mkdtemp(join(tmpdir(), "keystone-"));
   try {
     await writeFile(join(dir, "tests.json"), JSON.stringify(tests));
@@ -29,6 +62,7 @@ export async function executeStudent(language: string, code: string, tests: RunC
     return await runC(dir, code, tests);
   } finally {
     await rm(dir, { recursive: true, force: true });
+    releaseRunner();
   }
 }
 
@@ -36,7 +70,24 @@ async function runPython(dir: string, code: string): Promise<RunResponse> {
   await writeFile(join(dir, "student.py"), code);
   await writeFile(
     join(dir, "grade.py"),
-    `import contextlib, io, json, sys
+    `import contextlib, io, json, resource, sys
+def _limit():
+    caps = (
+        ("RLIMIT_AS", (256 * 1024 * 1024, 256 * 1024 * 1024)),
+        ("RLIMIT_CPU", (3, 4)),
+        ("RLIMIT_FSIZE", (1000000, 1000000)),
+    )
+    for name, pair in caps:
+        try:
+            resource.setrlimit(getattr(resource, name), pair)
+        except (ValueError, OSError, AttributeError):
+            pass
+    if sys.platform.startswith("linux"):
+        try:
+            resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))
+        except (ValueError, OSError, AttributeError):
+            pass
+_limit()
 sys.path.insert(0, ".")
 import student
 tests = json.load(open("tests.json"))
@@ -70,14 +121,15 @@ print("@@LOGS@@" + json.dumps(logs))
 print("@@RESULT@@" + json.dumps(results))
 `,
   );
-  const out = await run(dir, "python3", ["-I", "grade.py"], 4000);
+  const out = await run(dir, "python3", ["-I", "grade.py"], 4000, true);
   return parse(out);
 }
 
 async function runNode(dir: string, code: string, file: string): Promise<RunResponse> {
+  const testsPath = JSON.stringify(join(dir, "tests.json"));
   const harness = `
 const fs = require("fs");
-const tests = JSON.parse(fs.readFileSync("tests.json", "utf8"));
+const tests = JSON.parse(fs.readFileSync(${testsPath}, "utf8"));
 const logs = [];
 const rawLog = console.log;
 console.log = (...args) => logs.push(args.map((item) => {
@@ -101,8 +153,15 @@ rawLog("@@LOGS@@" + JSON.stringify(logs));
 rawLog("@@RESULT@@" + JSON.stringify(results));
 `;
   await writeFile(join(dir, file), `${code}\n${harness}`);
-  const args = file.endsWith(".ts") ? ["--experimental-strip-types", file] : [file];
-  return parse(await run(dir, "node", args, 4000));
+  const args = [
+    "--permission",
+    `--allow-fs-read=${dir}`,
+    `--allow-fs-write=${dir}`,
+    "--max-old-space-size=128",
+    ...(file.endsWith(".ts") ? ["--experimental-strip-types"] : []),
+    file,
+  ];
+  return parse(await run(dir, "node", args, 4000, true));
 }
 
 async function runJava(dir: string, code: string, tests: RunCase[]): Promise<RunResponse> {
@@ -166,7 +225,7 @@ ${calls}
   if (compiled.code !== 0) {
     return { results: [], logs: [], error: trim(compiled.stderr || compiled.stdout || "Java did not compile.") };
   }
-  return casesFrom(await run(dir, "java", ["Main"], 4000), tests);
+  return casesFrom(await run(dir, "java", ["-Xmx128m", "-Xss512k", "Main"], 4000, true), tests);
 }
 
 async function runCpp(dir: string, code: string, tests: RunCase[]): Promise<RunResponse> {
@@ -217,7 +276,7 @@ ${calls}
   if (compiled.code !== 0) {
     return { results: [], logs: [], error: trim(compiled.stderr || compiled.stdout || "C++ did not compile.") };
   }
-  return casesFrom(await run(dir, "./prog", [], 4000), tests);
+  return casesFrom(await run(dir, "./prog", [], 4000, true), tests);
 }
 
 async function runC(dir: string, code: string, tests: RunCase[]): Promise<RunResponse> {
@@ -253,7 +312,7 @@ ${calls}
   if (compiled.code !== 0) {
     return { results: [], logs: [], error: trim(compiled.stderr || compiled.stdout || "C did not compile.") };
   }
-  return casesFrom(await run(dir, "./prog", [], 4000), tests);
+  return casesFrom(await run(dir, "./prog", [], 4000, true), tests);
 }
 
 function callArgs(args: unknown[], literal: (value: unknown) => string): string {
@@ -297,9 +356,44 @@ function cLiteral(value: unknown): string {
 
 type Output = { code: number; stdout: string; stderr: string; timedOut?: boolean };
 
-function run(cwd: string, command: string, args: string[], timeoutMs: number): Promise<Output> {
+function bounded(command: string, args: string[], limit: boolean): { command: string; args: string[] } {
+  if (!limit || !prlimit) return { command, args };
+  return {
+    command: "prlimit",
+    args: ["--as=268435456", "--cpu=8", "--fsize=1048576", "--nofile=64", "--nproc=64", "--", command, ...args],
+  };
+}
+
+function killGroup(child: ChildProcess) {
+  const pid = child.pid;
+  if (pid === undefined) return;
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      /* the process has already exited */
+    }
+  }
+}
+
+function run(cwd: string, command: string, args: string[], timeoutMs: number, limit = false): Promise<Output> {
+  const launched = bounded(command, args, limit);
   return new Promise((resolve) => {
-    const child = spawn(command, args, { cwd, env: { PATH: process.env.PATH ?? "" } });
+    const child = spawn(launched.command, launched.args, {
+      cwd,
+      detached: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        PATH: process.env.PATH ?? "",
+        HOME: cwd,
+        TMPDIR: cwd,
+        LANG: "C.UTF-8",
+        PYTHONNOUSERSITE: "1",
+        PYTHONDONTWRITEBYTECODE: "1",
+      },
+    });
     let stdout = "";
     let stderr = "";
     let settled = false;
@@ -309,16 +403,16 @@ function run(cwd: string, command: string, args: string[], timeoutMs: number): P
       resolve(result);
     };
     const timer = setTimeout(() => {
-      child.kill("SIGKILL");
+      killGroup(child);
       finish({ code: 124, stdout, stderr, timedOut: true });
     }, timeoutMs);
-    child.stdout.on("data", (chunk: Buffer) => {
+    child.stdout?.on("data", (chunk: Buffer) => {
       stdout += chunk.toString();
-      if (stdout.length > 200_000) child.kill("SIGKILL");
+      if (stdout.length > 200_000) killGroup(child);
     });
-    child.stderr.on("data", (chunk: Buffer) => {
+    child.stderr?.on("data", (chunk: Buffer) => {
       stderr += chunk.toString();
-      if (stderr.length > 200_000) child.kill("SIGKILL");
+      if (stderr.length > 200_000) killGroup(child);
     });
     child.on("error", (error) => {
       clearTimeout(timer);

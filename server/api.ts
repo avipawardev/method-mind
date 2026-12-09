@@ -31,7 +31,7 @@ import {
   wastePasswordCheck,
 } from "./http.ts";
 import { beginOAuth, finishOAuth } from "./oauth.ts";
-import { parseProgress, type StoredProgress } from "./progress.ts";
+import { hasSavedWork, mergeStored, parseProgress, type StoredProgress } from "./progress.ts";
 import { accountMarks, botStudents, rankStudents } from "./ranking.ts";
 import { listSupport, openSupport, replySupport, type SupportDoc } from "./support.ts";
 
@@ -59,6 +59,7 @@ type SessionDoc = {
   userId: ObjectId;
   expiresAt: Date;
   createdAt: Date;
+  replaced?: boolean;
 };
 
 type ProgressDoc = {
@@ -123,23 +124,39 @@ async function collections(): Promise<{
   }
 }
 
+function sendUnauthorized(res: ServerResponse, replaced: boolean) {
+  if (replaced) {
+    sendJson(res, 401, {
+      error: "This account signed in on another device, so this device was signed out.",
+      replaced: true,
+    });
+    return;
+  }
+  sendJson(res, 401, { error: "Sign in to continue." });
+}
+
 async function userFromCookie(
   req: IncomingMessage,
   res: ServerResponse,
   sessions: Collection<SessionDoc>,
   users: Collection<UserDoc>,
-): Promise<UserDoc | null> {
+): Promise<{ user: UserDoc | null; replaced: boolean }> {
   const token = cookie(req, SESSION_COOKIE);
-  if (!token) return null;
-  const session = await sessions.findOne({ tokenHash: hashToken(token), expiresAt: { $gt: new Date() } });
-  if (!session) {
+  if (!token) return { user: null, replaced: false };
+  const session = await sessions.findOne({ tokenHash: hashToken(token) });
+  if (!session || session.expiresAt.getTime() <= Date.now()) {
     clearSessionCookie(res);
-    return null;
+    return { user: null, replaced: false };
+  }
+  if (session.replaced) {
+    clearSessionCookie(res);
+    await sessions.deleteOne({ _id: session._id });
+    return { user: null, replaced: true };
   }
   const user = await users.findOne({ _id: session.userId });
   if (!user) {
     clearSessionCookie(res);
-    return null;
+    return { user: null, replaced: false };
   }
   const remaining = session.expiresAt.getTime() - Date.now();
   if (remaining < 7 * 24 * HOUR) {
@@ -147,7 +164,7 @@ async function userFromCookie(
     await sessions.updateOne({ _id: session._id }, { $set: { expiresAt } });
     setSessionCookie(res, token);
   }
-  return user;
+  return { user, replaced: false };
 }
 
 async function requireUser(req: IncomingMessage, res: ServerResponse): Promise<UserDoc | null> {
@@ -156,12 +173,12 @@ async function requireUser(req: IncomingMessage, res: ServerResponse): Promise<U
     sendJson(res, 503, { error: "The account service is unavailable." });
     return null;
   }
-  const user = await userFromCookie(req, res, db.sessions, db.users);
-  if (!user) {
-    sendJson(res, 401, { error: "Sign in to continue." });
+  const found = await userFromCookie(req, res, db.sessions, db.users);
+  if (!found.user) {
+    sendUnauthorized(res, found.replaced);
     return null;
   }
-  return user;
+  return found.user;
 }
 
 export async function openSession(res: ServerResponse, userId: ObjectId) {
@@ -172,13 +189,19 @@ export async function openSession(res: ServerResponse, userId: ObjectId) {
 
 async function startSession(res: ServerResponse, sessions: Collection<SessionDoc>, userId: ObjectId) {
   const token = newToken();
+  const _id = new ObjectId();
+  const now = new Date();
   await sessions.insertOne({
-    _id: new ObjectId(),
+    _id,
     tokenHash: hashToken(token),
     userId,
-    createdAt: new Date(),
-    expiresAt: new Date(Date.now() + SESSION_SECONDS * 1000),
+    createdAt: now,
+    expiresAt: new Date(now.getTime() + SESSION_SECONDS * 1000),
   });
+  await sessions.updateMany(
+    { userId, _id: { $lt: _id } },
+    { $set: { replaced: true, expiresAt: new Date(now.getTime() + 24 * HOUR) } },
+  );
   setSessionCookie(res, token);
 }
 
@@ -306,11 +329,12 @@ async function me(req: IncomingMessage, res: ServerResponse) {
     sendJson(res, 503, { error: "The account service is unavailable." });
     return;
   }
-  const user = await userFromCookie(req, res, db.sessions, db.users);
-  if (!user) {
-    sendJson(res, 401, { error: "Sign in to continue." });
+  const found = await userFromCookie(req, res, db.sessions, db.users);
+  if (!found.user) {
+    sendUnauthorized(res, found.replaced);
     return;
   }
+  const user = found.user;
   sendJson(res, 200, { user: publicUser(user) });
 }
 
@@ -321,11 +345,12 @@ async function updateProfile(req: IncomingMessage, res: ServerResponse) {
     sendJson(res, 503, { error: "The account service is unavailable." });
     return;
   }
-  const user = await userFromCookie(req, res, db.sessions, db.users);
-  if (!user) {
-    sendJson(res, 401, { error: "Sign in to continue." });
+  const found = await userFromCookie(req, res, db.sessions, db.users);
+  if (!found.user) {
+    sendUnauthorized(res, found.replaced);
     return;
   }
+  const user = found.user;
   const body = (await readJson(req, 20_000)) as Record<string, unknown>;
   const patch: {
     name?: string;
@@ -405,11 +430,12 @@ async function changePassword(req: IncomingMessage, res: ServerResponse) {
     sendJson(res, 503, { error: "The account service is unavailable." });
     return;
   }
-  const user = await userFromCookie(req, res, db.sessions, db.users);
-  if (!user) {
-    sendJson(res, 401, { error: "Sign in to continue." });
+  const found = await userFromCookie(req, res, db.sessions, db.users);
+  if (!found.user) {
+    sendUnauthorized(res, found.replaced);
     return;
   }
+  const user = found.user;
   if (!allow(`password:${user._id.toHexString()}`, 5, HOUR)) {
     sendJson(res, 429, { error: "Too many password changes. Try again later." });
     return;
@@ -430,7 +456,6 @@ async function changePassword(req: IncomingMessage, res: ServerResponse) {
     return;
   }
   await db.users.updateOne({ _id: user._id }, { $set: { passwordHash: await hashPassword(nextPassword) } });
-  await db.sessions.deleteMany({ userId: user._id });
   await startSession(res, db.sessions, user._id);
   sendJson(res, 200, { ok: true });
 }
@@ -445,11 +470,12 @@ async function getProgress(req: IncomingMessage, res: ServerResponse) {
     sendJson(res, 503, { error: "The account service is unavailable." });
     return;
   }
-  const user = await userFromCookie(req, res, db.sessions, db.users);
-  if (!user) {
-    sendJson(res, 401, { error: "Sign in to continue." });
+  const found = await userFromCookie(req, res, db.sessions, db.users);
+  if (!found.user) {
+    sendUnauthorized(res, found.replaced);
     return;
   }
+  const user = found.user;
   const doc = await db.progress.findOne({ userId: user._id });
   if (!doc) {
     sendJson(res, 200, { state: null, rev: 0 });
@@ -470,11 +496,12 @@ async function putProgress(req: IncomingMessage, res: ServerResponse) {
     sendJson(res, 503, { error: "The account service is unavailable." });
     return;
   }
-  const user = await userFromCookie(req, res, db.sessions, db.users);
-  if (!user) {
-    sendJson(res, 401, { error: "Sign in to continue." });
+  const found = await userFromCookie(req, res, db.sessions, db.users);
+  if (!found.user) {
+    sendUnauthorized(res, found.replaced);
     return;
   }
+  const user = found.user;
   if (!allow(`progress:${user._id.toHexString()}`, 120, MINUTE)) {
     sendJson(res, 429, { error: "Progress is saving too quickly. Wait a moment." });
     return;
@@ -487,19 +514,31 @@ async function putProgress(req: IncomingMessage, res: ServerResponse) {
     return;
   }
   const existing = await db.progress.findOne({ userId: user._id });
-  if (existing && existing.rev > rev) {
+  const currentRev = existing && typeof existing.rev === "number" ? existing.rev : 0;
+  if (existing && currentRev >= rev) {
     sendJson(res, 200, { ok: true, stale: true });
     return;
   }
+  let state = parsed.state;
+  if (existing) {
+    const prior = parseProgress(existing.state);
+    if (prior.ok) {
+      if (hasSavedWork(prior.state) && !hasSavedWork(parsed.state)) {
+        sendJson(res, 200, { ok: true, stale: true });
+        return;
+      }
+      state = mergeStored(prior.state, parsed.state);
+    }
+  }
   await db.progress.updateOne(
     { userId: user._id },
-    { $set: { state: parsed.state, rev, updatedAt: new Date() } },
+    { $set: { state, rev, updatedAt: new Date() } },
     { upsert: true },
   );
-  if (user.name !== parsed.state.name) {
-    await db.users.updateOne({ _id: user._id }, { $set: { name: parsed.state.name } });
+  if (state.name && user.name !== state.name) {
+    await db.users.updateOne({ _id: user._id }, { $set: { name: state.name } });
   }
-  sendJson(res, 200, { ok: true });
+  sendJson(res, 200, { ok: true, state, rev });
 }
 
 async function runCode(req: IncomingMessage, res: ServerResponse) {
@@ -518,6 +557,8 @@ async function runCode(req: IncomingMessage, res: ServerResponse) {
   sendJson(res, 200, result);
 }
 
+let rankCache: { at: number; rows: ReturnType<typeof rankStudents> } | null = null;
+
 async function ranking(req: IncomingMessage, res: ServerResponse) {
   if (!allow(`rank:${clientIp(req)}`, 30, MINUTE)) {
     sendJson(res, 429, { error: "Too many ranking requests. Try again in a minute." });
@@ -528,22 +569,29 @@ async function ranking(req: IncomingMessage, res: ServerResponse) {
     sendJson(res, 503, { error: "The account service is unavailable." });
     return;
   }
-  const user = await userFromCookie(req, res, db.sessions, db.users);
-  if (!user) {
-    sendJson(res, 401, { error: "Sign in to continue." });
+  const found = await userFromCookie(req, res, db.sessions, db.users);
+  if (!found.user) {
+    sendUnauthorized(res, found.replaced);
     return;
   }
-  const accounts = await db.users.find({}, { projection: { name: 1, username: 1 } }).toArray();
-  const saved = await db.progress.find({}, { projection: { userId: 1, state: 1 } }).toArray();
-  const marksByUser = new Map(saved.map((doc) => [doc.userId.toHexString(), accountMarks(doc.state)]));
-  const real = accounts.map((account) => ({
-    username: account.username?.trim() || "student",
-    name: account.name?.trim() || "Student",
-    marks: marksByUser.get(account._id.toHexString()) ?? 0,
-    bot: false,
-    you: account._id.equals(user._id),
-  }));
-  sendJson(res, 200, { rows: rankStudents([...botStudents, ...real]) });
+  const user = found.user;
+  if (!rankCache || Date.now() - rankCache.at > 30_000) {
+    const accounts = await db.users.find({}, { projection: { name: 1, username: 1 } }).toArray();
+    const saved = await db.progress.find({}, { projection: { userId: 1, "state.solved": 1, "state.checks": 1, "state.puzzles": 1 } }).toArray();
+    const marksByUser = new Map(saved.map((doc) => [doc.userId.toHexString(), accountMarks(doc.state)]));
+    const real = accounts.map((account) => ({
+      username: account.username?.trim() || "student",
+      name: account.name?.trim() || "Student",
+      marks: marksByUser.get(account._id.toHexString()) ?? 0,
+      bot: false,
+      userId: account._id.toHexString(),
+    }));
+    rankCache = { at: Date.now(), rows: rankStudents([...botStudents, ...real]) };
+  }
+  const yours = user._id.toHexString();
+  sendJson(res, 200, {
+    rows: rankCache.rows.map(({ userId, ...row }) => ({ ...row, you: userId === yours })),
+  });
 }
 
 async function supportList(req: IncomingMessage, res: ServerResponse) {
@@ -556,11 +604,12 @@ async function supportList(req: IncomingMessage, res: ServerResponse) {
     sendJson(res, 503, { error: "The account service is unavailable." });
     return;
   }
-  const user = await userFromCookie(req, res, db.sessions, db.users);
-  if (!user) {
-    sendJson(res, 401, { error: "Sign in to continue." });
+  const found = await userFromCookie(req, res, db.sessions, db.users);
+  if (!found.user) {
+    sendUnauthorized(res, found.replaced);
     return;
   }
+  const user = found.user;
   await listSupport(res, user, db.users as never, db.support);
 }
 
@@ -571,11 +620,12 @@ async function supportOpen(req: IncomingMessage, res: ServerResponse) {
     sendJson(res, 503, { error: "The account service is unavailable." });
     return;
   }
-  const user = await userFromCookie(req, res, db.sessions, db.users);
-  if (!user) {
-    sendJson(res, 401, { error: "Sign in to continue." });
+  const found = await userFromCookie(req, res, db.sessions, db.users);
+  if (!found.user) {
+    sendUnauthorized(res, found.replaced);
     return;
   }
+  const user = found.user;
   await openSupport(req, res, user, db.support);
 }
 
@@ -586,11 +636,12 @@ async function supportReply(req: IncomingMessage, res: ServerResponse) {
     sendJson(res, 503, { error: "The account service is unavailable." });
     return;
   }
-  const user = await userFromCookie(req, res, db.sessions, db.users);
-  if (!user) {
-    sendJson(res, 401, { error: "Sign in to continue." });
+  const found = await userFromCookie(req, res, db.sessions, db.users);
+  if (!found.user) {
+    sendUnauthorized(res, found.replaced);
     return;
   }
+  const user = found.user;
   await replySupport(req, res, user, db.support);
 }
 

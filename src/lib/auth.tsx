@@ -21,6 +21,11 @@ export type LoadedProgress =
   | { ok: true; state: ProgressState | null; rev: number }
   | { ok: false; unauthorized: boolean };
 
+export type SaveResult =
+  | { ok: false }
+  | { ok: true; stale: true }
+  | { ok: true; stale: false; state?: ProgressState; rev?: number };
+
 type Auth = {
   ready: boolean;
   user: Account | null;
@@ -31,8 +36,9 @@ type Auth = {
   logout: () => Promise<void>;
   changePassword: (currentPassword: string, nextPassword: string) => Promise<string | null>;
   loadProgress: () => Promise<LoadedProgress>;
-  saveProgress: (state: ProgressState, rev: number, signal?: AbortSignal) => Promise<boolean>;
+  saveProgress: (state: ProgressState, rev: number, signal?: AbortSignal) => Promise<SaveResult>;
   registerCancel: (cancel: () => void) => void;
+  registerFlush: (flush: () => Promise<void>) => void;
 };
 
 const Ctx = createContext<Auth | null>(null);
@@ -51,16 +57,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Account | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const cancelRef = useRef<() => void>(() => {});
+  const flushRef = useRef<() => Promise<void>>(async () => {});
+  const leavingRef = useRef(false);
+  const userRef = useRef<Account | null>(null);
+  userRef.current = user;
+
+  const noteUnauthorized = useCallback(async (response: Response) => {
+    let replaced = false;
+    try {
+      const body = (await response.json()) as { replaced?: boolean; error?: string };
+      replaced = body.replaced === true;
+      if (!leavingRef.current && replaced) {
+        setProblem(body.error || "This account signed in on another device, so this device was signed out.");
+      }
+    } catch {
+      replaced = false;
+    }
+    setUser(null);
+    return replaced;
+  }, []);
 
   const registerCancel = useCallback((cancel: () => void) => {
     cancelRef.current = cancel;
+  }, []);
+
+  const registerFlush = useCallback((flush: () => Promise<void>) => {
+    flushRef.current = flush;
   }, []);
 
   const loadProgress = useCallback(async (): Promise<LoadedProgress> => {
     try {
       const response = await fetch("/api/progress", { credentials: "same-origin" });
       if (response.status === 401) {
-        setUser(null);
+        await noteUnauthorized(response);
         return { ok: false, unauthorized: true };
       }
       if (!response.ok) return { ok: false, unauthorized: false };
@@ -69,9 +98,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       return { ok: false, unauthorized: false };
     }
-  }, []);
+  }, [noteUnauthorized]);
 
-  const saveProgress = useCallback(async (state: ProgressState, rev: number, signal?: AbortSignal) => {
+  const saveProgress = useCallback(async (state: ProgressState, rev: number, signal?: AbortSignal): Promise<SaveResult> => {
     try {
       const body = JSON.stringify({ state, rev });
       const response = await fetch("/api/progress", {
@@ -82,14 +111,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signal,
         keepalive: signal ? false : body.length < 60_000,
       });
-      if (response.status === 401) setUser(null);
-      return response.ok;
+      if (response.status === 401) await noteUnauthorized(response);
+      if (!response.ok) return { ok: false };
+      try {
+        const payload = (await response.json()) as { stale?: boolean; state?: ProgressState; rev?: number };
+        if (payload.stale) return { ok: true, stale: true };
+        return { ok: true, stale: false, state: payload.state, rev: typeof payload.rev === "number" ? payload.rev : rev };
+      } catch {
+        return { ok: true, stale: false, rev };
+      }
     } catch {
-      return false;
+      return { ok: false };
     }
-  }, []);
+  }, [noteUnauthorized]);
 
   const login = useCallback(async (email: string, password: string) => {
+    await flushRef.current();
     cancelRef.current();
     try {
       const response = await fetch("/api/auth/login", {
@@ -109,6 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signup = useCallback(async (email: string, password: string, name: string, username: string) => {
+    await flushRef.current();
     cancelRef.current();
     try {
       const response = await fetch("/api/auth/signup", {
@@ -128,6 +166,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    leavingRef.current = true;
+    await flushRef.current();
     cancelRef.current();
     try {
       await fetch("/api/auth/logout", {
@@ -139,7 +179,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       /* the cookie clear is best-effort if the network fails */
     }
+    setProblem(null);
     setUser(null);
+    leavingRef.current = false;
   }, []);
 
   const updateProfile = useCallback(async (patch: ProfilePatch) => {
@@ -181,8 +223,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const response = await fetch("/api/auth/me", { credentials: "same-origin" });
         if (cancel) return;
         if (response.status === 401) {
-          setUser(null);
-          setProblem(null);
+          await noteUnauthorized(response);
         } else if (response.ok) {
           const body = (await response.json()) as { user: Account };
           setUser(body.user);
@@ -203,7 +244,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancel = true;
     };
-  }, []);
+  }, [noteUnauthorized]);
+
+  useEffect(() => {
+    if (!user) return;
+    let stop = false;
+    const look = async () => {
+      if (stop || document.visibilityState === "hidden") return;
+      try {
+        const response = await fetch("/api/auth/me", { credentials: "same-origin", cache: "no-store" });
+        if (stop || response.status !== 401) return;
+        await noteUnauthorized(response);
+      } catch {
+        /* a dropped network leaves this device signed in */
+      }
+    };
+    const timer = window.setInterval(() => void look(), 10_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void look();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      stop = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+  }, [user, noteUnauthorized]);
 
   const auth = useMemo<Auth>(
     () => ({
@@ -218,8 +286,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loadProgress,
       saveProgress,
       registerCancel,
+      registerFlush,
     }),
-    [ready, user, problem, login, signup, logout, updateProfile, changePassword, loadProgress, saveProgress, registerCancel],
+    [ready, user, problem, login, signup, logout, updateProfile, changePassword, loadProgress, saveProgress, registerCancel, registerFlush],
   );
 
   return <Ctx.Provider value={auth}>{children}</Ctx.Provider>;
