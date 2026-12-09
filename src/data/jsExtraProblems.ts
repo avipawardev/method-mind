@@ -39,7 +39,7 @@ export const extraTests: Record<string, { args: unknown[]; expected: unknown }[]
   "js-bind-p1": [{ args: ["Sam"], expected: "Sam" }, { args: [""], expected: "" }, { args: ["Jo"], expected: "Jo" }],
   "js-loop-scope-p1": [{ args: [], expected: [0, 1, 2] }, { args: [], expected: [0, 1, 2] }, { args: [], expected: [0, 1, 2] }, { args: [], expected: [0, 1, 2] }],
   "js-templates-p1": [{ args: ["", 0], expected: ": 0" }, { args: ["A", 1], expected: "A: 1" }, { args: ["Lin", -1], expected: "Lin: -1" }],
-  "js-maps-p1": [{ args: [[["Ada", 0]]], expected: 0 }, { args: [[[]]], expected: undefined }, { args: [[["Ada", 10], ["Ada", 2]]], expected: 2 }],
+  "js-maps-p1": [{ args: [[["Ada", 0]]], expected: 0 }, { args: [[[]]], expected: undefined }, { args: [[["Ada", 10], ["Ada", 2]]], expected: 2 }, { args: [[["Bo", 1], ["Ada", 7]]], expected: 7 }],
   "js-destructure-p1": [{ args: [{ "city": "" }], expected: "" }, { args: [{ "city": "Pune", "name": "A" }], expected: "Pune" }, { args: [{ "name": "Ada" }], expected: "Pune" }],
   "js-spread-p1": [{ args: [[1, 2], []], expected: [1, 2] }, { args: [[], []], expected: [] }, { args: [["a"], ["b", "c"]], expected: ["a", "b", "c"] }],
   "js-classes-p1": [{ args: ["Sam"], expected: "Sam" }, { args: [""], expected: "" }, { args: ["Jo"], expected: "Jo" }],
@@ -1220,7 +1220,7 @@ export const extraProblems = [
     approach: "(text) => text.length.",
     starter: "function solve(words) {\n  \n}\n",
     solution: "function solve(words) {\n  return words.map((text) => text.length);\n}\n",
-    tests: [{ args: [["a", "bb"]], expected: [1, 2] }, { args: [[]], expected: [] }, { args: [[""]], expected: [0] }, { args: [["Ada"]], expected: [3] }, { args: [["x", "y", "z"]], expected: [1, 1, 1] }]
+    tests: [{ args: [["a", "bb"]], expected: [1, 2] }, { args: [[]], expected: [] }, { args: [[""]], expected: [0] }, { args: [["Ada"]], expected: [3] }, { args: [["x", "y", "z"]], expected: [1, 1, 1] }, { args: [["hi", "there"]], expected: [2, 5] }]
   },
   {
     id: "js-callbacks-p4",
@@ -1235,7 +1235,7 @@ export const extraProblems = [
     approach: "text.length >= 3.",
     starter: "function solve(words) {\n  \n}\n",
     solution: "function solve(words) {\n  return words.filter((text) => text.length >= 3);\n}\n",
-    tests: [{ args: [["a", "Ada"]], expected: ["Ada"] }, { args: [[]], expected: [] }, { args: [["abc"]], expected: ["abc"] }, { args: [["ab", "cd"]], expected: [] }, { args: [["tool", "js"]], expected: ["tool"] }]
+    tests: [{ args: [["a", "Ada"]], expected: ["Ada"] }, { args: [[]], expected: [] }, { args: [["abc"]], expected: ["abc"] }, { args: [["ab", "cd"]], expected: [] }, { args: [["tool", "js"]], expected: ["tool"] }, { args: [["a", "abcd", "no"]], expected: ["abcd"] }]
   },
   {
     id: "js-callbacks-p5",
@@ -1295,7 +1295,7 @@ export const extraProblems = [
     approach: "text !== \"\".",
     starter: "function solve(words) {\n  \n}\n",
     solution: "function solve(words) {\n  return words.filter((text) => text !== \"\");\n}\n",
-    tests: [{ args: [["", "a"]], expected: ["a"] }, { args: [[]], expected: [] }, { args: [[""]], expected: [] }, { args: [["a", "b"]], expected: ["a", "b"] }, { args: [[" ", ""]], expected: [" "] }]
+    tests: [{ args: [["", "a"]], expected: ["a"] }, { args: [[]], expected: [] }, { args: [[""]], expected: [] }, { args: [["a", "b"]], expected: ["a", "b"] }, { args: [[" ", ""]], expected: [" "] }, { args: [["", "ok", ""]], expected: ["ok"] }]
   },
   {
     id: "js-filter-p5",
@@ -1700,7 +1700,7 @@ export const extraProblems = [
     approach: "A counter inside for...of.",
     starter: "function solve(words) {\n  \n}\n",
     solution: "function solve(words) {\n  return (() => { let count = 0; for (const word of words) if (word.length >= 3) count += 1; return count; })();\n}\n",
-    tests: [{ args: [["a", "Ada"]], expected: 1 }, { args: [[]], expected: 0 }, { args: [["abc"]], expected: 1 }, { args: [["ab"]], expected: 0 }, { args: [["tool", "to", "too"]], expected: 2 }]
+    tests: [{ args: [["a", "Ada"]], expected: 1 }, { args: [[]], expected: 0 }, { args: [["abc"]], expected: 1 }, { args: [["ab"]], expected: 0 }, { args: [["tool", "to", "too"]], expected: 2 }, { args: [["abcd", "a", "bee"]], expected: 2 }]
   },
   {
     id: "js-forof-p4",

@@ -366,6 +366,7 @@ export function HomePage() {
           <Link to="/learn/algorithms">Algorithms</Link>
           <Link to="/learn/sheet/patterns">DSA sheet</Link>
           <Link to="/learn/courses">Courses</Link>
+          <Link to="/learn/support">Support</Link>
         </div>
       </footer>
     </>

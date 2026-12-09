@@ -54,7 +54,7 @@ function escapeReg(value: string): string {
 function decorate(part: string, words: string[]): string {
   const names = words.filter((word) => /^[A-Za-z_$][\w$]*$/.test(word));
   const named = names.length > 0 ? `|${names.map(escapeReg).join("|")}` : "";
-  const pattern = new RegExp(`\\bsolve\\([^)\\n]*\\)|\\b(?:index\\.html|style\\.css|script\\.js|console\\.log${named})\\b|#[A-Za-z_][\\w-]*`, "g");
+  const pattern = new RegExp(`\\bsolve\\([^)\\n]*\\)|\\b(?:index\\.html|style\\.css|script\\.js|console\\.log${named})\\b(?:\\[[^\\]\\n]{0,40}\\])?|#[A-Za-z_][\\w-]*`, "g");
   return part.replace(pattern, (token) => `\`${token}\``);
 }
 
@@ -148,7 +148,7 @@ export function statementForCode(problem: CodeStatement): Statement {
     ]),
     outputFormat: "Return the answer from `solve`. The sample output is the value the checker compares. A line written with `console.log` or `print` is only a log. It is not the answer.",
     samples: problem.tests.map((test, index) => ({
-      input: test.args.length === 0 ? "solve()" : test.args.map((arg, argIndex) => `${names[argIndex] ?? `arg${argIndex + 1}`} = ${show(arg)}`).join("\n"),
+      input: test.args.length === 0 ? "solve()" : test.args.map((arg, argIndex) => `${names[argIndex] ?? `arg${argIndex + 1}`} = ${show(arg)}`).join(", "),
       output: show(test.expected),
       explanation: unique([problem.examples[index]?.note ? tickWords(problem.examples[index].note, names) : "", callLine(names, test.args), returnLine(test.expected)]),
     })),
@@ -266,14 +266,10 @@ function Paragraphs({ text }: { text: string }) {
 }
 
 export function ProblemStatement({ statement }: { statement: Statement }) {
-  const [open, setOpen] = useState(false);
   return (
     <div className="prob">
-      <h3>Objective</h3>
       <Paragraphs text={statement.objective} />
-      <h3>Task</h3>
-      <Paragraphs text={statement.task} />
-      <h3>Input Format</h3>
+      {statement.task ? <Paragraphs text={statement.task} /> : null}
       <Paragraphs text={statement.inputFormat} />
       {statement.inputPoints.length > 0 ? (
         <ul>
@@ -284,57 +280,93 @@ export function ProblemStatement({ statement }: { statement: Statement }) {
           ))}
         </ul>
       ) : null}
-      <h3>Constraints</h3>
-      <ul>
-        {statement.constraints.map((line) => (
-          <li key={line}>
-            <Rich text={line} />
-          </li>
-        ))}
-      </ul>
-      <h3>Output Format</h3>
-      <Paragraphs text={statement.outputFormat} />
       {statement.samples.map((sample, index) => (
         <SampleBlock key={index} index={index} sample={sample} />
       ))}
-      {statement.hints.length > 0 ? (
-        <>
-          <h3>Hints</h3>
-          <button type="button" className="text-btn" onClick={() => setOpen((current) => !current)}>
-            {open ? "Hide hints" : `Show hints (${statement.hints.length})`}
-          </button>
-          {open ? (
-            <ol className="hint-list">
-              {statement.hints.map((hint, index) => (
-                <li key={index}>
-                  <Rich text={hint} />
-                </li>
-              ))}
-            </ol>
-          ) : null}
-        </>
-      ) : null}
+      <h3>Constraints:</h3>
+      <ul>
+        {statement.constraints.map((line) => (
+          <li key={line}>
+            <Constraint line={line} />
+          </li>
+        ))}
+        <li>
+          <Rich text={statement.outputFormat} />
+        </li>
+      </ul>
+      {statement.hints.length > 0 ? <Hints hints={statement.hints} /> : null}
+    </div>
+  );
+}
+
+function formula(line: string): boolean {
+  const plain = stripTicks(line);
+  return plain.length <= 90 && (plain.includes("<=") || plain.includes(">=") || plain.includes("==")) && !/[.!?]$/.test(plain);
+}
+
+function Constraint({ line }: { line: string }) {
+  if (formula(line)) return <code>{stripTicks(line)}</code>;
+  const plain = stripTicks(line);
+  if (plain.length <= 72 && !line.includes("`")) return <strong>{plain}</strong>;
+  return <Rich text={line} />;
+}
+
+function stripTicks(line: string): string {
+  return line.replace(/`/g, "");
+}
+
+function Hints({ hints }: { hints: string[] }) {
+  const [open, setOpen] = useState<number | null>(null);
+  return (
+    <div className="hint-rows">
+      {hints.map((hint, index) => {
+        const shown = open === index;
+        return (
+          <div key={index} className="hint-row">
+            <button type="button" aria-expanded={shown} onClick={() => setOpen(shown ? null : index)}>
+              <span>Hint {index + 1}</span>
+              <span className={shown ? "chev open" : "chev"} aria-hidden="true" />
+            </button>
+            {shown ? (
+              <p>
+                <Rich text={hint} />
+              </p>
+            ) : null}
+          </div>
+        );
+      })}
     </div>
   );
 }
 
 function SampleBlock({ index, sample }: { index: number; sample: StatementSample }) {
   return (
-    <>
-      <h3>Sample Input {index}</h3>
-      <pre className="io">{sample.input}</pre>
-      <h3>Sample Output {index}</h3>
-      <pre className="io">{sample.output}</pre>
-      <h3>Explanation {index}</h3>
-      <ol>
-        {sample.explanation.map((line, lineIndex) => (
-          <li key={lineIndex}>
-            <Rich text={line} />
-          </li>
-        ))}
-      </ol>
-    </>
+    <section className="example">
+      <h3>Example {index + 1}:</h3>
+      <p className="ex-line">
+        <strong>Input:</strong> <Chip text={sample.input} />
+      </p>
+      <p className="ex-line">
+        <strong>Output:</strong> <Chip text={sample.output} />
+      </p>
+      {sample.explanation.length > 0 ? (
+        <>
+          <p className="ex-line">
+            <strong>Explanation:</strong>
+          </p>
+          {sample.explanation.map((line, lineIndex) => (
+            <p key={lineIndex}>
+              <Rich text={line} />
+            </p>
+          ))}
+        </>
+      ) : null}
+    </section>
   );
+}
+
+function Chip({ text }: { text: string }) {
+  return <code className={text.includes("\n") ? "block" : undefined}>{text}</code>;
 }
 
 export function CodeBlock({ title, code }: { title: string; code: string }): ReactNode {

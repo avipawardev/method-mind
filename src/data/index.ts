@@ -25,8 +25,9 @@ import { queueIntro } from "./queueIntro";
 import { queueTwo } from "./queueTwo";
 import { groupInfo, topics as topicList } from "./topics";
 import type { CodeProblem, Problem, SheetId, Topic } from "./types";
+import { withMoreTests } from "./moreTests";
 
-export const problems: Problem[] = [
+const listed: Problem[] = [
   ...catalog.map(applySheetMeta),
   ...patternArray,
   ...patternStrings,
@@ -51,6 +52,8 @@ export const problems: Problem[] = [
   ...queueIntro,
   ...queueTwo,
 ];
+
+export const problems: Problem[] = listed.map((problem) => (problem.kind === "code" ? withMoreTests("sheet", problem) : problem));
 
 export const topics: Topic[] = topicList.map((topic) => ({
   ...topic,

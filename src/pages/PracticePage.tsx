@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { problemById, problems, topicById, type CodeProblem } from "../data";
 import { boilerplate, isLang, sourceLanguage, starterFor, type LangId } from "../lib/languages";
 import { runOnServer, type RunResult } from "../lib/runner";
 import { useStore } from "../lib/store";
+import { DeskSplit } from "./AssignmentDesk";
 import { NoteBox } from "./bits";
-import { Compiler, RunConsole } from "./CodeEditor";
+import { SolveColumn } from "./CaseList";
+import { Compiler } from "./CodeEditor";
 import { askedAt } from "../data/companies";
 import { CompanyMarks } from "./Marks";
 import { CodeBlock, Marked, ProblemStatement, statementForCode } from "./ProblemStatement";
@@ -20,7 +22,7 @@ export function PracticePage() {
 }
 
 function CodePractice({ problem }: { problem: CodeProblem }) {
-  const { state, setDraft, setLang, markSolved, revealHint, toggleBookmark, toggleFlag } = useStore();
+  const { state, setDraft, setLang, saveSubmission, revealHint, toggleBookmark, toggleFlag } = useStore();
   const topic = topicById(problem.topicId);
   const savedLang = state.langs[problem.id];
   const initialLang: LangId = isLang(savedLang) ? savedLang : sourceLanguage(problem.starter);
@@ -30,6 +32,7 @@ function CodePractice({ problem }: { problem: CodeProblem }) {
   const [running, setRunning] = useState(false);
   const [showApproach, setShowApproach] = useState(false);
   const [showSolution, setShowSolution] = useState(false);
+  const [statementWidth, setStatementWidth] = useState(480);
   const shownHints = Math.min(state.hints[problem.id] ?? 0, problem.hints.length);
   const index = problems.findIndex((item) => item.id === problem.id);
   const previous = problems[index - 1];
@@ -45,23 +48,37 @@ function CodePractice({ problem }: { problem: CodeProblem }) {
     setResult(null);
   }
 
-  async function run() {
+  async function execute(record: boolean) {
     setRunning(true);
     const outcome = await runOnServer(language, code, problem.tests);
     setResult(outcome);
     setRunning(false);
-    if (!outcome.error && outcome.results.length > 0 && outcome.results.every((item) => item.ok)) markSolved(problem.id);
+    if (!record) return;
+    const passed = !outcome.error && outcome.results.length > 0 && outcome.results.every((item) => item.ok);
+    saveSubmission(problem.id, {
+      code,
+      language,
+      at: new Date().toISOString(),
+      passed,
+      correct: outcome.results.filter((item) => item.ok).length,
+      total: problem.tests.length,
+      results: outcome.results,
+    });
   }
 
   const solved = Boolean(state.solved[problem.id]);
 
   return (
-    <article>
-      <p className="kicker">
-        {topic?.sheet === "patterns" ? <Link to={`/learn/algorithms/${topic.id}`}>{topic.title}</Link> : "Practice"} · {problem.difficulty}
-      </p>
-      <div className="spread">
-        <h1 style={{ marginTop: 8 }}>{problem.title}</h1>
+    <div className="desk">
+      <header className="desk-top">
+        <div>
+          {topic?.sheet === "patterns" ? (
+            <Link to={`/learn/algorithms/${topic.id}`} className="faint">{topic.title}</Link>
+          ) : (
+            <Link to="/learn/sheet/patterns" className="faint">DSA sheet</Link>
+          )}
+          <strong>{problem.title}</strong>
+        </div>
         <div className="btn-row">
           <button className="btn-ghost" onClick={() => toggleBookmark(problem.id)}>
             {state.bookmarks.includes(problem.id) ? "Bookmarked" : "Bookmark"}
@@ -70,98 +87,81 @@ function CodePractice({ problem }: { problem: CodeProblem }) {
             {state.flags.includes(problem.id) ? "Flagged" : "Flag"}
           </button>
         </div>
-      </div>
-      <div className="statement">
-        <ProblemStatement statement={statementForCode(problem)} />
-        <div className="mark-row statement-marks">
-          <CompanyMarks ids={askedAt[problem.id]} />
-          <RefLinks links={problem.links} />
-        </div>
-      </div>
-      <div className="split">
-        <div className="stack">
-          <Compiler
-            code={code}
-            language={language}
-            onLanguage={chooseLanguage}
-            onChange={(next) => {
-              setCode(next);
-              setDraft(`${problem.id}:${language}`, next);
-            }}
-            onRun={() => void run()}
-            toolbar={
-              <button
-                className="btn-ghost"
-                onClick={() => {
-                  const fresh = boilerplate(problem, language);
-                  setCode(fresh);
-                  setDraft(`${problem.id}:${language}`, fresh);
-                }}
-              >
-                Reset
-              </button>
-            }
-            status={
-              <>
-                <div className={result && result.results.length > 0 ? (result.results.every((item) => item.ok) ? "green desk-pass" : "hard desk-pass") : "faint"}>
-                  {result && result.results.length > 0
-                    ? `Test cases passed: ${result.results.filter((item) => item.ok).length}/${problem.tests.length}`
-                    : "Run the cases from this compiler."}
-                </div>
-                <div className="btn-row">
-                  <button className="btn-green" onClick={() => void run()} disabled={running}>
-                    {running ? "Running" : "Run code"}
-                  </button>
-                  {solved ? <span className="green">Solved{state.solved[problem.id]?.withHint ? " with a hint" : ""}</span> : null}
-                </div>
-              </>
-            }
-            output={<RunConsole result={result} />}
-          />
-        </div>
-        <div>
-          <h2>Hints</h2>
+      </header>
+      <div className="desk-body solve" style={{ "--statement": `${statementWidth}px` } as CSSProperties}>
+        <section className="desk-statement">
+          <p className={`diff ${problem.difficulty}`}>{problem.difficulty}</p>
+          <ProblemStatement statement={statementForCode(problem)} />
+          <div className="mark-row statement-marks">
+            <CompanyMarks ids={askedAt[problem.id]} />
+            <RefLinks links={problem.links} />
+          </div>
+          <div className="practice-notes">
+          <h3>Hints</h3>
           {problem.hints.slice(0, shownHints).map((hint) => (
-            <p key={hint} className="callout">
-              {hint}
-            </p>
+            <p key={hint} className="callout">{hint}</p>
           ))}
           {shownHints < problem.hints.length ? (
-            <button className="btn-ghost" onClick={() => revealHint(problem.id)}>
-              Show hint {shownHints + 1}
-            </button>
+            <button className="btn-ghost" onClick={() => revealHint(problem.id)}>Show hint {shownHints + 1}</button>
           ) : (
             <p className="faint">No hints left.</p>
           )}
-          <h2>Approach</h2>
+          <h3>Approach</h3>
           {showApproach ? <p className="muted">{problem.approach}</p> : <button className="btn-ghost" onClick={() => setShowApproach(true)}>Show the approach</button>}
-          <h2>Reference solution</h2>
+          <h3>Reference solution</h3>
           {showSolution ? (
             <>
-              <pre>{problem.solution}</pre>
-              <button
-                className="btn-ghost"
-                onClick={() => {
-                  setCode(problem.solution);
-                  setDraft(problem.id, problem.solution);
-                }}
-              >
-                Paste into the editor
-              </button>
+              <pre className="io">{problem.solution}</pre>
+              <button className="btn-ghost" onClick={() => { setCode(problem.solution); setDraft(problem.id, problem.solution); }}>Paste into the editor</button>
             </>
           ) : (
-            <button className="btn-ghost" onClick={() => setShowSolution(true)}>
-              Show a reference
-            </button>
+            <button className="btn-ghost" onClick={() => setShowSolution(true)}>Show a reference</button>
           )}
           <NoteBox id={`problem:${problem.id}`} label="Notes for this problem" />
-        </div>
+          </div>
+        </section>
+        <DeskSplit onDrag={(delta) => setStatementWidth((current) => Math.min(Math.max(current + delta, 280), 820))} />
+        <SolveColumn
+          editor={
+            <Compiler
+              code={code}
+              language={language}
+              onLanguage={chooseLanguage}
+              onChange={(next) => {
+                setCode(next);
+                setDraft(`${problem.id}:${language}`, next);
+              }}
+              onRun={() => void execute(false)}
+              toolbar={
+                <button
+                  className="btn-ghost"
+                  onClick={() => {
+                    const fresh = boilerplate(problem, language);
+                    setCode(fresh);
+                    setDraft(`${problem.id}:${language}`, fresh);
+                  }}
+                >
+                  Reset
+                </button>
+              }
+            />
+          }
+          starter={problem.starter}
+          tests={problem.tests}
+          results={result?.results ?? []}
+          note={result?.error || (result && result.logs.length > 0 ? result.logs.join("\n") : "")}
+          running={running}
+          solved={solved}
+          hinted={Boolean(state.solved[problem.id]?.withHint)}
+          onRun={() => void execute(false)}
+          onSubmit={() => void execute(true)}
+        />
       </div>
-      <div className="spread" style={{ marginTop: 22 }}>
-        {previous ? <Link to={`/learn/practice/${previous.id}`}>← {previous.title}</Link> : <span />}
-        {next ? <Link to={`/learn/practice/${next.id}`}>{next.title} →</Link> : <span />}
-      </div>
-    </article>
+      <footer className="desk-foot">
+        {previous ? <Link to={`/learn/practice/${previous.id}`}>Previous</Link> : <span />}
+        {next ? <Link className="btn-green" to={`/learn/practice/${next.id}`}>Next</Link> : <span />}
+      </footer>
+    </div>
   );
 }
 
