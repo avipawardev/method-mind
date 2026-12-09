@@ -581,8 +581,14 @@ function caseOutput(result: CaseResult | undefined, expected: unknown): string {
 }
 
 function formatArgs(problem: DeskProblem, args: unknown[]): string {
-  const names = problem.starter.match(/(?:def|function)\s+solve\s*\(([^)]*)\)/)?.[1].split(",").map((name) => name.trim()).filter(Boolean) ?? [];
-  if (names.length === 0) return JSON.stringify(args);
+  const names =
+    problem.starter
+      .match(/(?:def|function)\s+solve\s*\(([^)]*)\)/)?.[1]
+      .split(",")
+      .map((name) => name.split(":")[0]?.split("=")[0]?.trim() ?? "")
+      .filter(Boolean) ?? [];
+  if (args.length === 0) return "solve()";
+  if (names.length === 0) return args.map((value) => showValue(value)).join("\n");
   return args.map((value, index) => `${names[index] ?? `arg${index + 1}`} = ${showValue(value)}`).join("\n");
 }
 

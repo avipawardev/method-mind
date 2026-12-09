@@ -52,62 +52,62 @@ export const extraTests: Record<string, { args: unknown[]; expected: unknown }[]
 };
 
 export const extraProblems = [
-  {
+    {
     id: "js-welcome-new-p2",
     conceptId: "js-welcome-new",
     kind: "function" as const,
-    title: "Repeat the name",
+    title: "Page trio",
     difficulty: "easy",
-    prompt: "Return the word JavaScript repeated n times, with no separator. solve(2) is JavaScriptJavaScript.",
-    examples: [{ input: "solve(1)", output: "\"JavaScript\"" }],
-    constraints: ["String repeat."],
-    hints: ["String repeat."],
-    approach: "Call repeat on the word.",
-    starter: "function solve(n) {\n  \n}\n",
-    solution: "function solve(n) {\n  return \"JavaScript\".repeat(n);\n}\n",
-    tests: [{ args: [1], expected: "JavaScript" }, { args: [2], expected: "JavaScriptJavaScript" }, { args: [0], expected: "" }, { args: [3], expected: "JavaScriptJavaScriptJavaScript" }, { args: [4], expected: "JavaScriptJavaScriptJavaScriptJavaScript" }]
+    prompt: "Return the three roles as one string: HTML, CSS, and JavaScript, separated by commas and spaces.",
+    examples: [{ input: "solve()", output: "\"HTML, CSS, JavaScript\"" }],
+    constraints: ["Return one string."],
+    hints: ["Write the three names in order."],
+    approach: "Return the fixed label from the lesson.",
+    starter: "function solve() {\n  \n}\n",
+    solution: "function solve() {\n  return \"HTML, CSS, JavaScript\";\n}\n",
+    tests: [{ args: [], expected: "HTML, CSS, JavaScript" }, { args: [], expected: "HTML, CSS, JavaScript" }, { args: [], expected: "HTML, CSS, JavaScript" }, { args: [], expected: "HTML, CSS, JavaScript" }, { args: [], expected: "HTML, CSS, JavaScript" }]
   },
-  {
+    {
     id: "js-welcome-new-p3",
     conceptId: "js-welcome-new",
     kind: "function" as const,
-    title: "Add the mark",
+    title: "Behaviour word",
     difficulty: "easy",
-    prompt: "Return JavaScript plus an exclamation mark when mark is true. Otherwise return JavaScript.",
-    examples: [{ input: "solve(true)", output: "\"JavaScript!\"" }],
-    constraints: ["A ternary picks one string."],
-    hints: ["A ternary picks one string."],
-    approach: "Add ! only when mark is true.",
-    starter: "function solve(mark) {\n  \n}\n",
-    solution: "function solve(mark) {\n  return mark ? \"JavaScript!\" : \"JavaScript\";\n}\n",
-    tests: [{ args: [true], expected: "JavaScript!" }, { args: [false], expected: "JavaScript" }, { args: [true], expected: "JavaScript!" }, { args: [false], expected: "JavaScript" }, { args: [true], expected: "JavaScript!" }]
+    prompt: "Return the word behaviour — that is JavaScript's job on a page in this lesson.",
+    examples: [{ input: "solve()", output: "\"behaviour\"" }],
+    constraints: ["Return a string."],
+    hints: ["Use the British spelling from the lesson summary."],
+    approach: "Return behaviour.",
+    starter: "function solve() {\n  \n}\n",
+    solution: "function solve() {\n  return \"behaviour\";\n}\n",
+    tests: [{ args: [], expected: "behaviour" }, { args: [], expected: "behaviour" }, { args: [], expected: "behaviour" }, { args: [], expected: "behaviour" }, { args: [], expected: "behaviour" }]
   },
-  {
+    {
     id: "js-welcome-new-p4",
     conceptId: "js-welcome-new",
     kind: "function" as const,
-    title: "Name and year",
+    title: "Reading order",
     difficulty: "easy",
-    prompt: "Return JavaScript, a space, and the year. solve(2026) is \"JavaScript 2026\".",
-    examples: [{ input: "solve(2026)", output: "\"JavaScript 2026\"" }],
-    constraints: ["Add the number to the string."],
-    hints: ["Add the number to the string."],
-    approach: "The number becomes text when you add it to a string.",
-    starter: "function solve(year) {\n  \n}\n",
-    solution: "function solve(year) {\n  return \"JavaScript \" + year;\n}\n",
-    tests: [{ args: [2026], expected: "JavaScript 2026" }, { args: [2015], expected: "JavaScript 2015" }, { args: [0], expected: "JavaScript 0" }, { args: [1], expected: "JavaScript 1" }, { args: [1995], expected: "JavaScript 1995" }]
+    prompt: "Return the phrase top to bottom — how the engine reads a file in this lesson.",
+    examples: [{ input: "solve()", output: "\"top to bottom\"" }],
+    constraints: ["Return one string."],
+    hints: ["Write the phrase exactly."],
+    approach: "Return the fixed phrase.",
+    starter: "function solve() {\n  \n}\n",
+    solution: "function solve() {\n  return \"top to bottom\";\n}\n",
+    tests: [{ args: [], expected: "top to bottom" }, { args: [], expected: "top to bottom" }, { args: [], expected: "top to bottom" }, { args: [], expected: "top to bottom" }, { args: [], expected: "top to bottom" }]
   },
-  {
+    {
     id: "js-welcome-new-p5",
     conceptId: "js-welcome-new",
     kind: "function" as const,
-    title: "Same word",
+    title: "Language name check",
     difficulty: "easy",
     prompt: "Return true when word is exactly JavaScript.",
     examples: [{ input: "solve(\"JavaScript\")", output: "true" }],
     constraints: ["Use ===."],
-    hints: ["Use ===."],
-    approach: "Compare the whole string.",
+    hints: ["Compare the whole string."],
+    approach: "Strict equality with JavaScript.",
     starter: "function solve(word) {\n  \n}\n",
     solution: "function solve(word) {\n  return word === \"JavaScript\";\n}\n",
     tests: [{ args: ["JavaScript"], expected: true }, { args: ["javascript"], expected: false }, { args: [""], expected: false }, { args: ["Java"], expected: false }, { args: ["JavaScript "], expected: false }]
@@ -157,20 +157,20 @@ export const extraProblems = [
     solution: "function solve(value) {\n  return value * 2 + 1;\n}\n",
     tests: [{ args: [1], expected: 3 }, { args: [0], expected: 1 }, { args: [4], expected: 9 }, { args: [-1], expected: -1 }, { args: [10], expected: 21 }]
   },
-  {
+    {
     id: "js-welcome-p5",
     conceptId: "js-welcome",
     kind: "function" as const,
-    title: "Sign of a number",
+    title: "Show a stored value",
     difficulty: "easy",
-    prompt: "Return 1 when n is positive, -1 when n is negative, and 0 when n is 0.",
-    examples: [{ input: "solve(3)", output: "1" }],
-    constraints: ["Check 0 first."],
-    hints: ["Check 0 first."],
-    approach: "Three branches.",
+    prompt: "Return the sentence console shows for a name: the word value, a colon and a space, then n. solve(3) is \"value: 3\".",
+    examples: [{ input: "solve(3)", output: "\"value: 3\"" }],
+    constraints: ["Join a string and a number."],
+    hints: ["\"value: \" + n"],
+    approach: "Concatenate the label and the number.",
     starter: "function solve(n) {\n  \n}\n",
-    solution: "function solve(n) {\n  return n > 0 ? 1 : n < 0 ? -1 : 0;\n}\n",
-    tests: [{ args: [3], expected: 1 }, { args: [-2], expected: -1 }, { args: [0], expected: 0 }, { args: [1], expected: 1 }, { args: [-1], expected: -1 }]
+    solution: "function solve(n) {\n  return \"value: \" + n;\n}\n",
+    tests: [{ args: [3], expected: "value: 3" }, { args: [0], expected: "value: 0" }, { args: [10], expected: "value: 10" }, { args: [-1], expected: "value: -1" }, { args: [42], expected: "value: 42" }]
   },
   {
     id: "js-engines-p2",

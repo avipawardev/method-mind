@@ -15,6 +15,8 @@ export const concepts1 = [
     checks: [
       q("js-welcome-new", 1, "What job does JavaScript do on a page?", ["It describes the behaviour", "It replaces every HTML tag", "It stores the font files", "It draws the page with no CSS"], 0, "HTML is structure and CSS is presentation. JavaScript is the program."),
       q("js-welcome-new", 2, "Where does the engine start reading a file?", ["At the first statement", "At the last line", "At the first comment only", "After the page is printed"], 0, "Statements run from top to bottom."),
+      q("js-welcome-new", 3, "What does HTML hold?", ["The structure of the page", "The look of the page", "The behaviour of the page", "The engine itself"], 0, "HTML names the pieces. CSS is look. JavaScript is behaviour."),
+      q("js-welcome-new", 4, "Why do the first programs stay short?", ["So each statement can be checked in order", "Because browsers refuse long files", "Because HTML cannot load scripts", "Because CSS replaces JavaScript"], 0, "A later line cannot repair an earlier name that was never created."),
     ],
   },
   {
@@ -31,6 +33,8 @@ export const concepts1 = [
     checks: [
       q("js-welcome", 1, "Which declaration lets you assign a new value to the same name later?", ["let", "const", "console", "string"], 0, "let can be reassigned. const cannot."),
       q("js-welcome", 2, "What does console.log do?", ["It shows a value for you to inspect", "It saves the file", "It creates an HTML heading", "It stops the browser"], 0, "log writes to the console. It does not change the page by itself."),
+      q("js-welcome", 3, "How do you mark text in the lesson?", ["With quotes", "With HTML tags", "With CSS classes", "With a browser extension"], 0, "Quotes mark a string."),
+      q("js-welcome", 4, "Why end a statement with a semicolon here?", ["So a line break cannot split the statement the wrong way", "Because console.log requires two semicolons", "Because let is illegal without one", "Because browsers ignore every line without one"], 0, "This course ends the statement on purpose."),
     ],
   },
   {
