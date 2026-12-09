@@ -214,6 +214,7 @@ export function JavaScriptPadPage() {
   const html = htmlDocument(state.drafts["web-pad:html"] ?? padHtml);
   const css = state.drafts["web-pad:css"] ?? padCss;
   const js = state.drafts["web-pad:js"] ?? padJs;
+  const tree = state.drafts["web-pad:tree"] ?? "";
   return (
     <div className="desk">
       <header className="desk-top">
@@ -234,6 +235,8 @@ export function JavaScriptPadPage() {
         onHtml={(value) => setDraft("web-pad:html", value)}
         onCss={(value) => setDraft("web-pad:css", value)}
         onJs={(value) => setDraft("web-pad:js", value)}
+        tree={tree}
+        onTree={(value) => setDraft("web-pad:tree", value)}
       />
     </div>
   );
@@ -533,13 +536,14 @@ function PagePane({
   const [html, setHtml] = useState(() => htmlDocument(drafts[`${problem.id}:html`] ?? saved?.html ?? problem.html));
   const [css, setCss] = useState(drafts[`${problem.id}:css`] ?? saved?.css ?? problem.css);
   const [js, setJs] = useState(drafts[`${problem.id}:js`] ?? saved?.js ?? problem.js);
+  const tree = drafts[`${problem.id}:tree`] ?? saved?.tree ?? "";
 
   const onChecked = useCallback(
     (results: PageResult[]) => {
       onRun();
       const correct = results.filter((result) => result.ok).length;
       onSubmit({
-        code: JSON.stringify({ html, css, js }),
+        code: pageCode(html, css, js, tree),
         language: "page",
         at: new Date().toISOString(),
         passed: results.length === problem.checks.length && results.every((result) => result.ok),
@@ -548,7 +552,7 @@ function PagePane({
         results: results.map((result) => ({ ok: result.ok, expected: result.label, got: result.detail })),
       });
     },
-    [css, html, js, onRun, onSubmit, problem.checks.length],
+    [css, html, js, onRun, onSubmit, problem.checks.length, tree],
   );
 
   return (
@@ -577,6 +581,8 @@ function PagePane({
             setJs(value);
             onDraft(`${problem.id}:js`, value);
           }}
+          tree={tree}
+          onTree={(value) => onDraft(`${problem.id}:tree`, value)}
           onChecked={onChecked}
         />
       </section>
@@ -584,12 +590,17 @@ function PagePane({
   );
 }
 
-function readPage(code: string | undefined): { html: string; css: string; js: string } | undefined {
+function pageCode(html: string, css: string, js: string, tree: string): string {
+  const withTree = JSON.stringify({ html, css, js, ...(tree ? { tree } : {}) });
+  return withTree.length <= 50_000 ? withTree : JSON.stringify({ html, css, js });
+}
+
+function readPage(code: string | undefined): { html: string; css: string; js: string; tree?: string } | undefined {
   if (!code) return undefined;
   try {
-    const parsed = JSON.parse(code) as { html?: string; css?: string; js?: string };
+    const parsed = JSON.parse(code) as { html?: string; css?: string; js?: string; tree?: string };
     if (typeof parsed.html !== "string") return undefined;
-    return { html: parsed.html, css: parsed.css ?? "", js: parsed.js ?? "" };
+    return { html: parsed.html, css: parsed.css ?? "", js: parsed.js ?? "", tree: typeof parsed.tree === "string" ? parsed.tree : undefined };
   } catch {
     return undefined;
   }

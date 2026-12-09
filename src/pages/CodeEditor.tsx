@@ -1,13 +1,14 @@
+import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completeAnyWord } from "@codemirror/autocomplete";
 import { cpp } from "@codemirror/lang-cpp";
 import { css } from "@codemirror/lang-css";
 import { html } from "@codemirror/lang-html";
 import { java } from "@codemirror/lang-java";
 import { javascript } from "@codemirror/lang-javascript";
 import { python } from "@codemirror/lang-python";
-import { indentUnit, syntaxHighlighting, HighlightStyle, bracketMatching, indentOnInput } from "@codemirror/language";
+import { indentUnit, syntaxHighlighting, HighlightStyle, bracketMatching, indentOnInput, LanguageSupport } from "@codemirror/language";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { EditorState, Compartment } from "@codemirror/state";
-import { EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers } from "@codemirror/view";
+import { EditorState, Compartment, Prec } from "@codemirror/state";
+import { EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers, tooltips } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { useEffect, useRef, type ReactNode } from "react";
 import { languageOptions, type LangId } from "../lib/languages";
@@ -15,16 +16,23 @@ import { languageOptions, type LangId } from "../lib/languages";
 export type EditorLang = LangId | "html" | "css";
 import { showValue, type RunResult } from "../lib/runner";
 
+function withWords(support: LanguageSupport): LanguageSupport {
+  return new LanguageSupport(support.language, [
+    support.support,
+    support.language.data.of({ autocomplete: completeAnyWord }),
+  ]);
+}
+
 const languageSupport = {
-  python: () => python(),
-  javascript: () => javascript(),
-  typescript: () => javascript({ typescript: true }),
-  java: () => java(),
-  cpp: () => cpp(),
-  c: () => cpp(),
-  html: () => html(),
-  css: () => css(),
-} satisfies Record<EditorLang, () => ReturnType<typeof python>>;
+  python: () => withWords(python()),
+  javascript: () => withWords(javascript()),
+  typescript: () => withWords(javascript({ typescript: true })),
+  java: () => withWords(java()),
+  cpp: () => withWords(cpp()),
+  c: () => withWords(cpp()),
+  html: () => withWords(html()),
+  css: () => withWords(css()),
+} satisfies Record<EditorLang, () => LanguageSupport>;
 
 const darkHighlight = HighlightStyle.define([
   { tag: tags.keyword, color: "#22c55d" },
@@ -110,7 +118,7 @@ export function Compiler({
         ) : (
           <span className="lang-lock">{label}</span>
         )}
-        <span className="faint">Paste is off. Type the code.</span>
+        <span className="faint">Suggestions appear as you type. Paste is off.</span>
         {toolbar ? <span className="desk-reset">{toolbar}</span> : null}
       </div>
       <CodeEditor code={code} language={language} readOnly={readOnly} onChange={onChange} onRun={onRun} />
@@ -178,6 +186,10 @@ export function CodeEditor({
           history(),
           indentOnInput(),
           bracketMatching(),
+          closeBrackets(),
+          autocompletion({ activateOnTyping: true, maxRenderedOptions: 12 }),
+          tooltips({ parent: document.body }),
+          Prec.highest(keymap.of([{ key: "Tab", run: acceptCompletion }])),
           indentUnit.of("    "),
           chrome,
           keymap.of([
@@ -193,6 +205,7 @@ export function CodeEditor({
             { key: "Mod-x", run: () => true },
             { key: "Shift-Insert", run: () => true },
             indentWithTab,
+            ...closeBracketsKeymap,
             ...historyKeymap,
             ...defaultKeymap,
           ]),

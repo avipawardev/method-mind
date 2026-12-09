@@ -2,16 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import type { PageCheck } from "../data/javascript";
 import { htmlDocument } from "../data/htmlDocument";
 import { CodeEditor } from "./CodeEditor";
+import { Studio } from "./Studio";
+import { addEntry, closeTab, extraFiles, fileName, languageFor, parseStudio, serializeStudio, starterModel, type StudioModel } from "./studioFiles";
 
-type FileTab = "html" | "css" | "js";
 type ConsoleLine = { level: string; text: string };
 
 const emptyChecks: PageCheck[] = [];
-const files: { id: FileTab; label: string }[] = [
-  { id: "html", label: "index.html" },
-  { id: "css", label: "style.css" },
-  { id: "js", label: "script.js" },
-];
 
 export type PageResult = { ok: boolean; label: string; detail: string };
 
@@ -25,6 +21,8 @@ export function WebBench({
   readOnly = false,
   checks = emptyChecks,
   onChecked,
+  tree = "",
+  onTree,
 }: {
   html: string;
   css: string;
@@ -35,22 +33,25 @@ export function WebBench({
   readOnly?: boolean;
   checks?: PageCheck[];
   onChecked?: (results: PageResult[]) => void;
+  tree?: string;
+  onTree?: (value: string) => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const pendingCheck = useRef(false);
-  const [tab, setTab] = useState<FileTab>("html");
-  const [doc, setDoc] = useState("");
+  const [model, setModel] = useState<StudioModel>(() => parseStudio(tree) ?? starterModel());
+  const [active, setActive] = useState(() => (parseStudio(tree) ?? starterModel()).open[0] ?? "html");
+  const [doc, setDoc] = useState(() => pageDocument(html, css, js, checks, extraFiles((parseStudio(tree) ?? starterModel()).nodes, (parseStudio(tree) ?? starterModel()).texts)));
+  const [ran, setRan] = useState(() => ({ html, css, js, texts: (parseStudio(tree) ?? starterModel()).texts }));
   const [full, setFull] = useState(false);
+  const [showPreview, setShowPreview] = useState(true);
+  const [panelTab, setPanelTab] = useState<"console" | "checks">("console");
   const [error, setError] = useState("");
   const [results, setResults] = useState<PageResult[]>([]);
   const [lines, setLines] = useState<ConsoleLine[]>([]);
   const consoleBox = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    setLines([]);
-    setDoc(pageDocument(html, css, js, checks));
-  }, [html, css, js, checks]);
+  const liveTimer = useRef(0);
+  const skipLive = useRef(true);
 
   useEffect(() => {
     const box = consoleBox.current;
@@ -81,33 +82,44 @@ export function WebBench({
     };
   }, [onChecked]);
 
-  function runPreview() {
-    const syntax = syntaxError(js);
-    setError(syntax);
-    setResults([]);
-    setDoc(pageDocument(html, css, js, checks));
-  }
-
   function askFrame() {
     frame.current?.contentWindow?.postMessage({ type: "mm-check", checks }, "*");
   }
 
-  function checkPage() {
+  function paint(thenCheck: boolean) {
     const syntax = syntaxError(js);
-    if (syntax) {
-      setError(syntax);
+    setError(syntax);
+    if (thenCheck && syntax) {
       setResults([]);
+      setShowPreview(true);
+      setPanelTab("checks");
       return;
     }
-    setError("");
-    const next = pageDocument(html, css, js, checks);
-    if (next !== doc) {
-      pendingCheck.current = true;
-      setDoc(next);
-      return;
-    }
-    askFrame();
+    if (thenCheck) setShowPreview(true);
+    else if (!showPreview) return;
+    pendingCheck.current = thenCheck;
+    if (thenCheck) setPanelTab("checks");
+    setLines([]);
+    setRan({ html, css, js, texts: model.texts });
+    const next = pageDocument(html, css, js, checks, extraFiles(model.nodes, model.texts));
+    setDoc(thenCheck ? `${next}\n<!-- mm-run:${Date.now()} -->` : next);
   }
+
+  function publish(thenCheck: boolean) {
+    window.clearTimeout(liveTimer.current);
+    paint(thenCheck);
+  }
+
+  useEffect(() => {
+    if (skipLive.current) {
+      skipLive.current = false;
+      return;
+    }
+    if (!showPreview) return;
+    window.clearTimeout(liveTimer.current);
+    liveTimer.current = window.setTimeout(() => paint(false), 280);
+    return () => window.clearTimeout(liveTimer.current);
+  }, [html, css, js, model.nodes, model.texts, showPreview]);
 
   async function toggleFull() {
     const node = root.current;
@@ -123,28 +135,70 @@ export function WebBench({
     }
   }
 
-  const code = tab === "html" ? html : tab === "css" ? css : js;
-  const onChange = tab === "html" ? onHtml : tab === "css" ? onCss : onJs;
+  const name = fileName(model.nodes, active);
+  const code = active === "html" ? html : active === "css" ? css : active === "js" ? js : model.texts[active] ?? "";
   const passed = checks.length > 0 && results.length === checks.length && results.every((result) => result.ok);
+  const edited = html !== ran.html || css !== ran.css || js !== ran.js || JSON.stringify(model.texts) !== JSON.stringify(ran.texts);
+
+  function persist(next: StudioModel) {
+    if (serializeStudio(next).length > 50_000) return false;
+    setModel(next);
+    onTree?.(serializeStudio(next));
+    return true;
+  }
+
+  function write(value: string) {
+    if (active === "html") onHtml(value);
+    else if (active === "css") onCss(value);
+    else if (active === "js") onJs(value);
+    else persist({ ...model, texts: { ...model.texts, [active]: value } });
+  }
+
+  function openFile(id: string) {
+    setActive(id);
+    if (model.open.includes(id)) return;
+    persist({ ...model, open: [...model.open, id] });
+  }
+
+  function hideTab(id: string) {
+    const next = closeTab(model, id);
+    if (!next) return;
+    persist(next.model);
+    setActive(next.active);
+  }
+
+  function create(kind: "file" | "folder", parentId: string | null, label: string) {
+    const next = addEntry(model, parentId, kind, label);
+    if (typeof next === "string") return next;
+    if (!persist(next)) return "These files are too large to save.";
+    const created = next.open.find((id) => !model.open.includes(id));
+    if (created) setActive(created);
+  }
 
   return (
-    <div className={full && document.fullscreenElement !== root.current ? "web-bench fallback-full" : "web-bench"} ref={root}>
-      <div className="web-bar">
-        <div className="web-tabs" role="tablist" aria-label="Page files">
-          {files.map((file) => (
-            <button key={file.id} type="button" role="tab" aria-selected={tab === file.id} className={tab === file.id ? "on" : ""} onClick={() => setTab(file.id)}>
-              {file.label}
+    <Studio
+      className={full && document.fullscreenElement !== root.current ? "web-bench fallback-full" : "web-bench"}
+      rootRef={root}
+      folder="Page"
+      entries={model.nodes}
+      openIds={model.open}
+      active={active}
+      onOpen={openFile}
+      onClose={hideTab}
+      onCreateFile={(parentId, label) => create("file", parentId, label)}
+      onCreateFolder={(parentId, label) => create("folder", parentId, label)}
+      readOnly={readOnly}
+      showPreview={showPreview}
+      onTogglePreview={() => setShowPreview((current) => !current)}
+      editor={<CodeEditor code={code} language={languageFor(name)} readOnly={readOnly} onChange={write} onRun={() => publish(false)} />}
+      preview={
+        <>
+          <header className="preview-chrome">
+            <span className="preview-url">{edited ? "Live preview" : "index.html"}</span>
+            <button type="button" onClick={() => publish(false)} disabled={readOnly}>
+              Run
             </button>
-          ))}
-        </div>
-        <span className="faint">{readOnly ? "Submission is read only." : "index.html loads style.css and script.js. Paste is off."}</span>
-        <button type="button" className="btn-ghost" onClick={() => void toggleFull()}>
-          {full ? "Exit full screen" : "Full screen"}
-        </button>
-      </div>
-      <div className="web-split">
-        <CodeEditor code={code} language={tab === "js" ? "javascript" : tab} readOnly={readOnly} onChange={onChange} onRun={runPreview} />
-        <div className="web-stage">
+          </header>
           <iframe
             ref={frame}
             className="web-preview"
@@ -157,51 +211,71 @@ export function WebBench({
               askFrame();
             }}
           />
-          <div className="web-console" ref={consoleBox} aria-label="Console">
-            <header>
-              <span>Console</span>
-              <button type="button" className="text-btn" onClick={() => setLines([])}>
-                Clear
+          <section className="studio-panel">
+            <header className="studio-panel-tabs">
+              <button type="button" className={panelTab === "console" ? "on" : ""} onClick={() => setPanelTab("console")}>
+                Console
               </button>
+              <button type="button" className={panelTab === "checks" ? "on" : ""} onClick={() => setPanelTab("checks")}>
+                Checks
+              </button>
+              {panelTab === "console" ? (
+                <button type="button" className="text-btn studio-clear" onClick={() => setLines([])}>
+                  Clear
+                </button>
+              ) : null}
             </header>
-            {lines.length === 0 ? <p className="empty">console.log prints here.</p> : null}
-            {lines.map((line, index) => (
-              <div key={index} className={`line ${line.level}`}>
-                {line.text}
+            {panelTab === "console" ? (
+              <div className="web-console" ref={consoleBox} aria-label="Console">
+                {lines.length === 0 ? <p className="empty">console.log prints here.</p> : null}
+                {lines.map((line, index) => (
+                  <div key={index} className={`line ${line.level}`}>
+                    {line.text}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </div>
-      </div>
-      <div className="desk-status">
-        <div>
-          {error ? <div className="hard desk-pass">{error}</div> : null}
-          {results.length > 0 ? (
-            <div className={passed ? "green desk-pass" : "hard desk-pass"}>
-              Checks passed: {results.filter((result) => result.ok).length}/{results.length}
-            </div>
-          ) : (
-            <div className="faint">Run the preview, then check the page against the assignment.</div>
-          )}
-          {results.map((result) => (
-            <div key={result.label} className={result.ok ? "green" : "hard"}>
-              {result.ok ? "Pass" : "Fail"} · {result.label}
-              {result.detail ? ` · ${result.detail}` : ""}
-            </div>
-          ))}
-        </div>
-        <div className="btn-row">
-          <button type="button" className="btn-ghost" onClick={runPreview} disabled={readOnly}>
-            Run preview
-          </button>
-          {checks.length > 0 ? (
-            <button type="button" className="btn-green" onClick={checkPage} disabled={readOnly}>
-              Check page
+            ) : (
+              <div className="studio-checks">
+                {error ? <div className="hard desk-pass">{error}</div> : null}
+                {results.length > 0 ? (
+                  <div className={passed ? "green desk-pass" : "hard desk-pass"}>
+                    Checks passed: {results.filter((result) => result.ok).length}/{results.length}
+                  </div>
+                ) : (
+                  <p className="empty">Check the page after a run.</p>
+                )}
+                {results.map((result) => (
+                  <div key={result.label} className={result.ok ? "green" : "hard"}>
+                    {result.ok ? "Pass" : "Fail"} · {result.label}
+                    {result.detail ? ` · ${result.detail}` : ""}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </>
+      }
+      status={
+        <>
+          <span>{name}</span>
+          <span>{edited ? "Updating" : "Live"}</span>
+          <span className="studio-note">{readOnly ? "Read only" : "The page follows as you type. Paste is off."}</span>
+          <span className="studio-actions">
+            <button type="button" onClick={() => void toggleFull()}>
+              {full ? "Exit" : "Full screen"}
             </button>
-          ) : null}
-        </div>
-      </div>
-    </div>
+            <button type="button" onClick={() => publish(false)} disabled={readOnly}>
+              Run
+            </button>
+            {checks.length > 0 ? (
+              <button type="button" onClick={() => publish(true)} disabled={readOnly}>
+                Check
+              </button>
+            ) : null}
+          </span>
+        </>
+      }
+    />
   );
 }
 
@@ -239,14 +313,18 @@ const consoleBridge = `<script>
 })();
 </script>`;
 
-function localAsset(tag: string, attr: "href" | "src", extension: string): boolean {
+function assetPath(tag: string, attr: "href" | "src"): string {
   const value = new RegExp(attr + "\\s*=\\s*[\"']([^\"']+)[\"']", "i").exec(tag)?.[1] ?? "";
-  if (!value || /^https?:/i.test(value) || value.startsWith("//")) return false;
-  return value.split("?")[0]?.endsWith(extension) ?? false;
+  return value.split("?")[0]?.replace(/^\.\//, "") ?? "";
 }
 
-export function pageDocument(html: string, css: string, js: string, checks: PageCheck[]): string {
-  const style = `<style>${shieldStyle(css)}</style>`;
+function localAsset(tag: string, attr: "href" | "src", extension: string): boolean {
+  const value = assetPath(tag, attr);
+  if (!value || /^https?:/i.test(value) || value.startsWith("//")) return false;
+  return value.endsWith(extension);
+}
+
+export function pageDocument(html: string, css: string, js: string, checks: PageCheck[], extra: Record<string, string> = {}): string {
   const student = `${consoleBridge}<script>${shield(js)}</script>`;
   const checker = checks.length === 0 ? "" : `<script>
 window.addEventListener("message", async (event) => {
@@ -279,19 +357,19 @@ window.addEventListener("message", async (event) => {
 });
 </script>`;
   const source = htmlDocument(html);
-  let linkedStyle = false;
-  let linkedScript = false;
   let doc = source.replace(/<link\b[^>]*>/gi, (tag) => {
     if (!localAsset(tag, "href", ".css")) return tag;
-    if (linkedStyle) return "";
-    linkedStyle = true;
-    return style;
+    const path = assetPath(tag, "href");
+    const body = path === "style.css" ? css : extra[path];
+    if (body === undefined) return tag;
+    return `<style>${shieldStyle(body)}</style>`;
   });
   doc = doc.replace(/<script\b[^>]*\bsrc\s*=\s*["'][^"']+["'][^>]*>\s*<\/script>/gi, (tag) => {
     if (!localAsset(tag, "src", ".js")) return tag;
-    if (linkedScript) return "";
-    linkedScript = true;
-    return student;
+    const path = assetPath(tag, "src");
+    if (path === "script.js") return student;
+    if (extra[path] === undefined) return tag;
+    return `<script>${shield(extra[path])}</script>`;
   });
   if (checker) doc = /<\/body>/i.test(doc) ? doc.replace(/<\/body>/i, `${checker}</body>`) : doc + checker;
   return doc;
