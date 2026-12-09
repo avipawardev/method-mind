@@ -14,78 +14,23 @@ export type RunResult = {
   timedOut?: boolean;
 };
 
-const workerSource = `
-self.onmessage = (event) => {
-  const { code, tests, mode } = event.data;
-  const logs = [];
-  const format = (value) => {
-    if (typeof value === "string") return value;
-    try { return JSON.stringify(value); }
-    catch { return String(value); }
-  };
-  const consoleApi = { log: (...args) => logs.push(args.map(format).join(" ")) };
-  if (mode === "script") {
-    try {
-      const fn = new Function("console", '"use strict";\\n' + code);
-      fn(consoleApi);
-      self.postMessage({ logs, results: [] });
-    } catch (error) {
-      self.postMessage({ error: String(error && error.message ? error.message : error), logs, results: [] });
-    }
-    return;
-  }
-  let solve;
-  try {
-    const fn = new Function(
-      "console",
-      '"use strict";\\n' + code + '\\n; return typeof solve === "function" ? solve : null;'
-    );
-    solve = fn(consoleApi);
-    if (!solve) throw new Error("Add a function named solve. The checker calls solve with the inputs for each test.");
-  } catch (error) {
-    self.postMessage({
-      error: String(error && error.message ? error.message : error),
-      logs,
-      results: []
-    });
-    return;
-  }
-  const results = [];
-  for (const test of tests) {
-    const started = Date.now();
-    try {
-      const got = solve(...test.args);
-      results.push({
-        ok: JSON.stringify(got) === JSON.stringify(test.expected),
-        got,
-        expected: test.expected,
-        ms: Date.now() - started
-      });
-    } catch (error) {
-      results.push({
-        ok: false,
-        error: String(error && error.message ? error.message : error),
-        expected: test.expected,
-        ms: Date.now() - started
-      });
-    }
-  }
-  self.postMessage({ results, logs });
-};
-`;
-
 export function runUserCode(
   code: string,
   tests: { args: unknown[]; expected: unknown }[],
   mode: "solve" | "script",
 ): Promise<RunResult> {
   return new Promise((resolve) => {
-    const blob = new Blob([workerSource], { type: "text/javascript" });
-    const url = URL.createObjectURL(blob);
-    const worker = new Worker(url);
+    let worker: Worker;
+    try {
+      // Same-origin module worker + dynamic import of a blob module.
+      // Avoids new Function / eval so CSP does not need 'unsafe-eval'.
+      worker = new Worker("/js-runner-worker.js", { type: "module" });
+    } catch {
+      resolve({ results: [], logs: [], error: "The practice runner failed to start." });
+      return;
+    }
     const timer = window.setTimeout(() => {
       worker.terminate();
-      URL.revokeObjectURL(url);
       resolve({
         results: [],
         logs: [],
@@ -96,7 +41,6 @@ export function runUserCode(
     worker.onmessage = (event: MessageEvent<RunResult>) => {
       window.clearTimeout(timer);
       worker.terminate();
-      URL.revokeObjectURL(url);
       resolve({
         results: event.data.results ?? [],
         logs: event.data.logs ?? [],
@@ -106,7 +50,6 @@ export function runUserCode(
     worker.onerror = () => {
       window.clearTimeout(timer);
       worker.terminate();
-      URL.revokeObjectURL(url);
       resolve({ results: [], logs: [], error: "The practice runner failed to start." });
     };
     worker.postMessage({ code, tests, mode });

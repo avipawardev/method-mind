@@ -10,9 +10,9 @@ export const SESSION_SECONDS = 60 * 60 * 24 * 14;
 
 const CSP = [
   "default-src 'self'",
-  "script-src 'self'",
-  // The JS practice runner isolates user code in a Blob Worker. When worker-src
-  // is omitted, browsers fall back to script-src and block blob: workers.
+  // blob: lets the practice worker import the learner's code as an ES module.
+  // Do not add 'unsafe-eval' — the runner no longer uses eval / new Function.
+  "script-src 'self' blob:",
   "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
