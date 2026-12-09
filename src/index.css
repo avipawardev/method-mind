@@ -230,22 +230,32 @@ img { max-width: 100%; }
   display: grid;
 }
 .account-pop a,
-.account-pop button {
+.account-pop button,
+.rail .account-pop a,
+.rail .account-pop button {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 10px;
   width: 100%;
-  padding: 10px 12px;
+  height: auto;
+  min-height: 0;
+  padding: 9px 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   text-align: left;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.2;
   color: var(--text);
 }
+.account-pop svg { flex: 0 0 16px; color: var(--muted); }
 .account-pop a:hover,
-.account-pop button:hover { background: var(--card-2); }
-.account-menu.compact .account-pop { top: auto; right: auto; bottom: 0; left: calc(100% + 12px); }
+.account-pop button:hover,
+.rail .account-pop a:hover,
+.rail .account-pop button:hover { background: var(--card-2); color: var(--text); }
+.account-menu.compact .account-pop { top: auto; right: auto; bottom: 0; left: calc(100% + 12px); min-width: 176px; gap: 2px; border-radius: 12px; }
 .rail .account-menu .avatar { border: 0; cursor: pointer; }
 .lede { max-width: 720px; margin: 18px auto 0; color: var(--muted); font-size: 18px; line-height: 1.55; }
 .lede.left { margin-left: 0; max-width: 640px; }
