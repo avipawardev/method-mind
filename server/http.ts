@@ -11,6 +11,9 @@ export const SESSION_SECONDS = 60 * 60 * 24 * 14;
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
+  // The JS practice runner isolates user code in a Blob Worker. When worker-src
+  // is omitted, browsers fall back to script-src and block blob: workers.
+  "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data:",
