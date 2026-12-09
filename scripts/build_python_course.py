@@ -73,18 +73,18 @@ def problem(title, difficulty, prompt, params, body, tests, hints, approach, con
         shown = ", ".join(json.dumps(arg) for arg in test["args"])
         examples.append({"input": f"solve({shown})", "output": json.dumps(test["expected"])})
     return {
-        "title": title,
-        "difficulty": difficulty,
-        "prompt": prompt,
-        "examples": examples,
-        "constraints": constraints,
-        "hints": hints,
-        "approach": approach,
+            "title": title,
+            "difficulty": difficulty,
+            "prompt": prompt,
+            "examples": examples,
+            "constraints": constraints,
+            "hints": hints,
+            "approach": approach,
         "starter": f"def solve({params}):\n    pass\n",
-        "solution": solution,
-        "tests": tests,
+            "solution": solution,
+            "tests": tests,
         "_check": solution,
-    }
+        }
 
 
 def lesson(module, minutes, title, summary, paragraphs, sample, mistake, questions, problems):
@@ -180,7 +180,7 @@ def build():
         row = {
             **row,
             "summary": note["summary"],
-            "paragraphs": paragraphs,
+        "paragraphs": paragraphs,
             "sample": note["sample"],
             "mistake": note["mistake"],
             "problems": problems_for(slug, problem),
@@ -210,7 +210,7 @@ def build():
             "sample": row["sample"],
             "mistake": row["mistake"],
             "frames": frames_for(row["sample"], note.get("beats")),
-            "checks": checks,
+        "checks": checks,
         })
         for index, item in enumerate(row["problems"], start=1):
             namespace = {}
