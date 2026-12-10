@@ -946,6 +946,8 @@ img { max-width: 100%; }
 .price-card h2 { margin: 0; font-size: 18px; }
 .price-amount { margin: 8px 0; color: var(--text); font-size: 28px; font-weight: 800; letter-spacing: -0.04em; }
 .price-card ul { margin-top: 10px; }
+.subscribe-box { display: grid; gap: 10px; justify-items: start; margin: 8px 0; }
+.subscribe-box .btn-green, .subscribe-box .btn-ghost { padding: 12px 18px; }
 .policy-links { display: flex; flex-wrap: wrap; gap: 12px; }
 .policy-links a { color: var(--text); font-weight: 700; }
 .policy-links a:hover { color: var(--green); }

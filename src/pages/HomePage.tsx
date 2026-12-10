@@ -470,7 +470,7 @@ export function HomePage() {
                 </span>
                 MethodMind
               </Link>
-              <p>Learn one method, then solve it here. The whole platform is one monthly subscription, listed on the pricing page.</p>
+              <p>Learn one method, then solve it here. The DSA sheet, aptitude, puzzles, streaks, and marks are free. Courses use a monthly subscription, listed on the pricing page.</p>
             </div>
             <div>
               <h3>Product</h3>
@@ -512,7 +512,7 @@ const faqs = [
   },
   {
     q: "Is MethodMind free, and is there mentorship?",
-    a: "MethodMind is a monthly subscription for the whole platform, at ₹299 per month. Courses are not sold separately. The price is on the pricing page. For stuck points or bugs, open Support from your account — the team replies there.",
+    a: "The DSA sheet, aptitude, puzzles, streaks, and marks are free. Courses use a monthly subscription at ₹299 per month. Courses are not sold separately. The price is on the pricing page. For stuck points or bugs, open Support from your account — the team replies there.",
   },
 ];
 

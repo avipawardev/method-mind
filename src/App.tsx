@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { PageMeta } from "./lib/PageMeta";
 import { AuthProvider } from "./lib/auth";
 import { StoreProvider } from "./lib/store";
 import { LearnLayout } from "./pages/LearnLayout";
@@ -30,6 +31,7 @@ export default function App() {
     <AuthProvider>
       <StoreProvider>
         <BrowserRouter>
+        <PageMeta />
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/about" element={<AboutPage />} />

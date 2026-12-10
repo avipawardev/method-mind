@@ -34,6 +34,7 @@ import { beginOAuth, finishOAuth } from "./oauth.ts";
 import { hasSavedWork, mergeStored, parseProgress, type StoredProgress } from "./progress.ts";
 import { accountMarks, botStudents, rankStudents } from "./ranking.ts";
 import { listSupport, openSupport, replySupport, type SupportDoc } from "./support.ts";
+import { billingStatus, cancelSubscription, startCheckout, verifyCheckout } from "./billing.ts";
 
 type UserDoc = {
   _id: ObjectId;
@@ -711,6 +712,22 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     }
     if (path === "/api/support/reply" && req.method === "POST") {
       await supportReply(req, res);
+      return true;
+    }
+    if (path === "/api/billing/status" && req.method === "GET") {
+      await billingStatus(req, res);
+      return true;
+    }
+    if (path === "/api/billing/checkout" && req.method === "POST") {
+      await startCheckout(req, res);
+      return true;
+    }
+    if (path === "/api/billing/verify" && req.method === "POST") {
+      await verifyCheckout(req, res);
+      return true;
+    }
+    if (path === "/api/billing/cancel" && req.method === "POST") {
+      await cancelSubscription(req, res);
       return true;
     }
     sendJson(res, 404, { error: "Not found." });

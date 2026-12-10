@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../lib/auth";
 import { BrainMark } from "./Marks";
 
 export const CONTACT_EMAIL = "avipawar.dev@gmail.com";
@@ -7,17 +8,220 @@ export const SITE_URL = "https://method-mind.onrender.com";
 
 export const plans = [
   {
+    name: "Free",
+    price: "₹0",
+    detail: "These services stay free on MethodMind.",
+    items: ["DSA sheet", "Aptitude", "Puzzles", "Streaks", "Marks"],
+  },
+  {
     name: "MethodMind monthly",
     price: "₹299 / month",
-    detail: "One monthly subscription for the whole platform. Courses are not sold separately.",
+    detail: "One monthly subscription for courses. Courses are not sold separately.",
     items: [
-      "Python, JavaScript, algorithms, and the DSA sheet",
-      "Aptitude, puzzles, streaks, and marks",
+      "Python, JavaScript, and algorithms",
+      "Courses are not sold separately",
       "Access stays on the account that subscribed",
       "Digital access, no shipping",
     ],
   },
 ];
+
+type Billing = {
+  active: boolean;
+  status: string;
+  mode: string | null;
+  paidUntil: string | null;
+  cancelAtEnd: boolean;
+};
+
+type CheckoutStart = {
+  keyId: string;
+  mode: "subscription" | "order";
+  subscriptionId?: string;
+  orderId?: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  email: string;
+  customerName: string;
+  error?: string;
+};
+
+type RazorpayResult = {
+  razorpay_payment_id: string;
+  razorpay_order_id?: string;
+  razorpay_subscription_id?: string;
+  razorpay_signature: string;
+};
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+  }
+}
+
+function loadCheckout(): Promise<void> {
+  if (window.Razorpay) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>("script[data-razorpay]");
+    if (existing) {
+      existing.addEventListener("load", () => resolve());
+      existing.addEventListener("error", () => reject(new Error("Checkout could not be loaded.")));
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.dataset.razorpay = "1";
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Checkout could not be loaded."));
+    document.body.appendChild(script);
+  });
+}
+
+function SubscribeBox() {
+  const auth = useAuth();
+  const [billing, setBilling] = useState<Billing | null>(null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!auth.user) {
+      setBilling(null);
+      return;
+    }
+    let stop = false;
+    void fetch("/api/billing/status", { credentials: "same-origin" })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const body = (await response.json()) as { billing?: Billing };
+        if (!stop && body.billing) setBilling(body.billing);
+      })
+      .catch(() => {});
+    return () => {
+      stop = true;
+    };
+  }, [auth.user]);
+
+  async function subscribe() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/billing/checkout", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      const started = (await response.json()) as CheckoutStart;
+      if (!response.ok) {
+        setMessage(started.error || "Checkout could not be started.");
+        return;
+      }
+      await loadCheckout();
+      if (!window.Razorpay) {
+        setMessage("Checkout could not be loaded.");
+        return;
+      }
+      await new Promise<void>((resolve) => {
+        const checkout = new window.Razorpay!({
+          key: started.keyId,
+          name: started.name,
+          description: started.description,
+          amount: started.amount,
+          currency: started.currency,
+          ...(started.mode === "subscription" ? { subscription_id: started.subscriptionId } : { order_id: started.orderId }),
+          prefill: { email: started.email, name: started.customerName },
+          theme: { color: "#1f8a4c" },
+          handler: (result: RazorpayResult) => {
+            void fetch("/api/billing/verify", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify(result),
+            })
+              .then(async (verified) => {
+                const body = (await verified.json()) as { billing?: Billing; error?: string };
+                if (!verified.ok) {
+                  setMessage(body.error || "The payment could not be verified.");
+                  return;
+                }
+                if (body.billing) setBilling(body.billing);
+                setMessage("Payment received. Course access is on this account.");
+              })
+              .catch(() => setMessage("The payment was sent, but confirmation did not finish. Contact support with the payment reference."))
+              .finally(() => resolve());
+          },
+          modal: { ondismiss: () => resolve() },
+        });
+        checkout.open();
+      });
+    } catch {
+      setMessage("Checkout could not be started.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancel() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/billing/cancel", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      const body = (await response.json()) as { billing?: Billing; error?: string };
+      if (!response.ok) {
+        setMessage(body.error || "The subscription could not be cancelled.");
+        return;
+      }
+      if (body.billing) setBilling(body.billing);
+      setMessage("Cancellation is saved. Access continues until the paid month ends.");
+    } catch {
+      setMessage("The subscription could not be cancelled.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!auth.ready) return null;
+  if (!auth.user) {
+    return (
+      <p>
+        <Link to="/login?next=/pricing">Sign in</Link> to subscribe for ₹299 a month.
+      </p>
+    );
+  }
+  if (billing?.active) {
+    const until = billing.paidUntil ? new Date(billing.paidUntil).toLocaleDateString("en-IN") : "";
+    return (
+      <div className="subscribe-box">
+        <p>
+          This account has course access{until ? ` until ${until}` : ""}.
+          {billing.cancelAtEnd ? " The subscription will not renew." : ""}
+        </p>
+        {billing.cancelAtEnd ? null : (
+          <button type="button" className="btn-ghost" disabled={busy} onClick={() => void cancel()}>
+            Cancel subscription
+          </button>
+        )}
+        {message ? <p role="status">{message}</p> : null}
+      </div>
+    );
+  }
+  return (
+    <div className="subscribe-box">
+      <button type="button" className="btn-green" disabled={busy} onClick={() => void subscribe()}>
+        {busy ? "Opening checkout…" : "Subscribe for ₹299 / month"}
+      </button>
+      {message ? <p role="status">{message}</p> : null}
+    </div>
+  );
+}
 
 function PolicyLayout({ kicker, title, children }: { kicker: string; title: string; children: ReactNode }) {
   return (
@@ -72,12 +276,14 @@ export function AboutPage() {
       </p>
       <p>
         The site is operated by Avinash Pawar. Students can study Python, JavaScript, algorithms, the DSA sheet,
-        aptitude, and puzzles. Access to the platform is sold as one monthly subscription, not as separate courses.
+        aptitude, and puzzles. The DSA sheet, aptitude, puzzles, streaks, and marks are free. Course access is sold
+        as one monthly subscription, not as separate courses.
       </p>
       <h2>What we sell</h2>
       <p>
-        MethodMind sells a monthly platform subscription for ₹299. Nothing is shipped. After a successful payment,
-        subscription access is attached to the signed-in account that paid.
+        MethodMind sells a monthly course subscription for ₹299. The DSA sheet, aptitude, puzzles, streaks, and marks
+        are free services. Nothing is shipped. After a successful payment, subscription access is attached to the
+        signed-in account that paid.
       </p>
       <h2>Who it is for</h2>
       <p>
@@ -119,9 +325,9 @@ export function PricingPage() {
   return (
     <PolicyLayout kicker="Pricing" title="Platform pricing">
       <p>
-        MethodMind uses one monthly subscription for the whole platform. The price is ₹299 per month, in Indian
-        rupees, and that is the amount charged at checkout. Courses are not sold separately. There is no shipping
-        charge.
+        The DSA sheet, aptitude, puzzles, streaks, and marks are free services on MethodMind. Courses use one monthly
+        subscription. The price is ₹299 per month, in Indian rupees, and that is the amount charged at checkout.
+        Courses are not sold separately. There is no shipping charge.
       </p>
       <div className="price-grid">
         {plans.map((plan) => (
@@ -137,13 +343,14 @@ export function PricingPage() {
           </article>
         ))}
       </div>
+      <SubscribeBox />
       <h2>How the subscription works</h2>
       <ol>
-        <li>Sign in to the MethodMind account that should receive platform access.</li>
-        <li>Subscribe for ₹299 for one month of access to the platform.</li>
+        <li>Sign in to the MethodMind account that should receive course access.</li>
+        <li>Subscribe for ₹299 for one month of course access. The DSA sheet, aptitude, puzzles, streaks, and marks stay free.</li>
         <li>The subscription renews each month until it is cancelled.</li>
         <li>Payments are processed by Razorpay. MethodMind does not store full card numbers.</li>
-        <li>After the payment succeeds, access is added to that account for the paid month.</li>
+        <li>After the payment succeeds, course access is added to that account for the paid month.</li>
       </ol>
       <p>
         See the <Link to="/refund">refund policy</Link> for cancellation and refund rules, and the{" "}
@@ -168,15 +375,15 @@ export function TermsPage() {
       </p>
       <h2>Subscription and payment</h2>
       <p>
-        MethodMind is sold as one monthly platform subscription for ₹299. Courses are not sold separately. The price
-        on the pricing page is the amount charged, in Indian rupees. Payment is collected through Razorpay. The
-        subscription renews each month until it is cancelled. A subscription belongs to the account that paid and may
-        not be shared or resold.
+        The DSA sheet, aptitude, puzzles, streaks, and marks are free. Course access is sold as one monthly
+        subscription for ₹299. Courses are not sold separately. The price on the pricing page is the amount charged,
+        in Indian rupees. Payment is collected through Razorpay. The subscription renews each month until it is
+        cancelled. A subscription belongs to the account that paid and may not be shared or resold.
       </p>
       <h2>Access</h2>
       <p>
-        After a successful payment, subscription access is added to that account for the paid month. If access does
-        not appear, contact us with the payment reference and we will check the payment.
+        After a successful payment, course access is added to that account for the paid month. If access does not
+        appear, contact us with the payment reference and we will check the payment.
       </p>
       <h2>Acceptable use</h2>
       <p>
@@ -218,7 +425,7 @@ export function PrivacyPage() {
       <h2>How we use information</h2>
       <p>
         We use account and progress data to run the platform, show your marks, answer support requests, and provide
-        the subscription access you have paid for. We do not sell personal information.
+        the course access you have paid for. We do not sell personal information.
       </p>
       <h2>Sharing</h2>
       <p>
@@ -244,8 +451,9 @@ export function RefundPage() {
     <PolicyLayout kicker="Refund policy" title="Refund and cancellation policy">
       <p>Last updated: 10 December 2026</p>
       <p>
-        MethodMind is a monthly platform subscription for ₹299. There is no physical product and no shipping, so
-        cancellation means stopping future monthly charges or asking for a refund under the rules below.
+        The DSA sheet, aptitude, puzzles, streaks, and marks are free. Course access is a monthly subscription for
+        ₹299. There is no physical product and no shipping, so cancellation means stopping future monthly charges or
+        asking for a refund under the rules below.
       </p>
       <h2>Before payment</h2>
       <p>You can leave checkout before paying. No charge is made until the payment is completed.</p>
@@ -256,15 +464,15 @@ export function RefundPage() {
       </p>
       <h2>Refund window</h2>
       <p>
-        You can request a refund within 7 days of a monthly charge if the platform has not been substantially used
-        during that paid month. Substantial use means completing more than two lessons or assignments after that
+        You can request a refund within 7 days of a monthly charge if the paid courses have not been substantially
+        used during that paid month. Substantial use means completing more than two lessons or assignments after that
         charge.
       </p>
       <h2>When a refund is given</h2>
       <ul>
         <li>The same subscription month was charged more than once.</li>
         <li>Payment succeeded but subscription access was not added, and we cannot add it.</li>
-        <li>The request is within 7 days of the charge and the platform has not been substantially used.</li>
+        <li>The request is within 7 days of the charge and the paid courses have not been substantially used.</li>
       </ul>
       <h2>When a refund is not given</h2>
       <p>
@@ -285,8 +493,9 @@ export function RefundPage() {
       </p>
       <h2>Cancellation of access</h2>
       <p>
-        If a refund is approved, subscription access for that charge is removed from the account. After a
-        cancellation, access ends when the paid month ends.
+        If a refund is approved, course access for that charge is removed from the account. After a cancellation,
+        access ends when the paid month ends. The free DSA sheet, aptitude, puzzles, streaks, and marks stay
+        available.
       </p>
     </PolicyLayout>
   );

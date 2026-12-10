@@ -1,10 +1,12 @@
-import { createReadStream } from "node:fs";
+import { createReadStream, readFileSync } from "node:fs";
 import { existsSync, statSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { createGzip } from "node:zlib";
 import { handleApi } from "./api.ts";
 import { securityHeaders, wantsGzip } from "./http.ts";
+import { applySeoHtml, isKnownPath, robotsTxt, seoFor, sitemapXml } from "../src/lib/seo.ts";
 
 const port = Number(process.env.PORT || 10000);
 const dist = resolve(import.meta.dirname, "../dist");
@@ -39,6 +41,47 @@ function fileInDist(urlPath: string): string | null {
 function compressible(file: string): boolean {
   const ext = extname(file);
   return ext === ".html" || ext === ".js" || ext === ".css" || ext === ".svg" || ext === ".json" || ext === ".txt" || ext === ".map";
+}
+
+function sendText(req: IncomingMessage, res: ServerResponse, method: string, body: string, type: string, status = 200) {
+  securityHeaders(res);
+  res.statusCode = status;
+  res.setHeader("content-type", type);
+  res.setHeader("cache-control", "public, max-age=3600");
+  if (method === "HEAD") {
+    res.end();
+    return;
+  }
+  if (wantsGzip(req)) {
+    res.setHeader("content-encoding", "gzip");
+    res.setHeader("vary", "accept-encoding");
+    res.end(gzipSync(body));
+    return;
+  }
+  res.end(body);
+}
+
+function serveAppHtml(req: IncomingMessage, res: ServerResponse, method: string, file: string, pathname: string) {
+  const known = isKnownPath(pathname);
+  const page = seoFor(pathname);
+  const html = applySeoHtml(readFileSync(file, "utf8"), pathname);
+  securityHeaders(res, true);
+  res.statusCode = known ? 200 : 404;
+  res.setHeader("content-type", "text/html; charset=utf-8");
+  res.setHeader("cache-control", "no-cache");
+  res.setHeader("x-methodmind", "1");
+  res.setHeader("x-robots-tag", page.index ? "index, follow" : "noindex, nofollow");
+  if (method === "HEAD") {
+    res.end();
+    return;
+  }
+  if (wantsGzip(req)) {
+    res.setHeader("content-encoding", "gzip");
+    res.setHeader("vary", "accept-encoding");
+    res.end(gzipSync(html));
+    return;
+  }
+  res.end(html);
 }
 
 function serveFile(req: IncomingMessage, res: ServerResponse, method: string, file: string) {
@@ -95,8 +138,21 @@ function serve(req: IncomingMessage, res: ServerResponse) {
       return;
     }
 
+    if (path === "/robots.txt") {
+      sendText(req, res, req.method ?? "GET", robotsTxt(), "text/plain; charset=utf-8");
+      return;
+    }
+    if (path === "/sitemap.xml") {
+      sendText(req, res, req.method ?? "GET", sitemapXml(), "application/xml; charset=utf-8");
+      return;
+    }
+
     const candidate = fileInDist(url);
     if (candidate && existsSync(candidate) && statSync(candidate).isFile()) {
+      if (candidate.endsWith(`${sep}index.html`) || candidate.endsWith("/index.html")) {
+        serveAppHtml(req, res, req.method ?? "GET", candidate, path === "/index.html" ? "/" : path);
+        return;
+      }
       serveFile(req, res, req.method, candidate);
       return;
     }
@@ -112,7 +168,7 @@ function serve(req: IncomingMessage, res: ServerResponse) {
       res.end("Build the site with npm run build before starting the server.");
       return;
     }
-    serveFile(req, res, req.method ?? "GET", index);
+    serveAppHtml(req, res, req.method ?? "GET", index, path);
   })();
 }
 

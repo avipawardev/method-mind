@@ -12,13 +12,13 @@ const CSP = [
   "default-src 'self'",
   // blob: lets the practice worker import the learner's code as an ES module.
   // Do not add 'unsafe-eval' — the runner no longer uses eval / new Function.
-  "script-src 'self' blob:",
+  "script-src 'self' blob: https://checkout.razorpay.com https://cdn.razorpay.com",
   "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data:",
-  "connect-src 'self'",
-  "frame-src https://www.youtube-nocookie.com",
+  "img-src 'self' data: https://*.razorpay.com",
+  "connect-src 'self' https://*.razorpay.com",
+  "frame-src https://www.youtube-nocookie.com https://*.razorpay.com https://api.razorpay.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -86,7 +86,7 @@ export function securityHeaders(res: ServerResponse, html = false) {
   res.setHeader("x-content-type-options", "nosniff");
   res.setHeader("referrer-policy", "strict-origin-when-cross-origin");
   res.setHeader("x-frame-options", "DENY");
-  res.setHeader("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+  res.setHeader("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=(self \"https://checkout.razorpay.com\" \"https://api.razorpay.com\"), usb=()");
   res.setHeader("cross-origin-opener-policy", "same-origin");
   res.setHeader("cross-origin-resource-policy", "same-origin");
   if (process.env.NODE_ENV === "production") {
