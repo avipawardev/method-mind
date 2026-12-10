@@ -152,6 +152,7 @@ export function HomePage() {
               {label}
             </Link>
           ))}
+          <Link to="/pricing">Pricing</Link>
         </nav>
         <span className="spacer" />
         {auth.user ? (
@@ -469,7 +470,7 @@ export function HomePage() {
                 </span>
                 MethodMind
               </Link>
-              <p>Learn one method, then solve it here — pattern sheets, courses, aptitude, and puzzles in one free classroom.</p>
+              <p>Learn one method, then solve it here. The whole platform is one monthly subscription, listed on the pricing page.</p>
             </div>
             <div>
               <h3>Product</h3>
@@ -478,12 +479,16 @@ export function HomePage() {
               <Link to="/learn/aptitude/number-system">Aptitude</Link>
               <Link to="/learn/puzzles">Puzzles</Link>
               <Link to="/learn/courses">Courses</Link>
+              <Link to="/pricing">Pricing</Link>
             </div>
             <div>
               <h3>Company</h3>
-              <Link to="/learn/courses">Courses</Link>
-              <Link to="/learn/javascript">JavaScript</Link>
-              <Link to="/learn/python">Python</Link>
+              <Link to="/about">About us</Link>
+              <Link to="/contact">Contact us</Link>
+              <Link to="/pricing">Pricing</Link>
+              <Link to="/terms">Terms and conditions</Link>
+              <Link to="/privacy">Privacy policy</Link>
+              <Link to="/refund">Refund policy</Link>
               <Link to="/learn/support">Support</Link>
             </div>
           </div>
@@ -507,7 +512,7 @@ const faqs = [
   },
   {
     q: "Is MethodMind free, and is there mentorship?",
-    a: "The classroom stays free for learning and practice. 1:1 mentorship comes with the paid plan. For stuck points or bugs in the free room, open Support from your account — the team replies there.",
+    a: "MethodMind is a monthly subscription for the whole platform, at ₹299 per month. Courses are not sold separately. The price is on the pricing page. For stuck points or bugs, open Support from your account — the team replies there.",
   },
 ];
 

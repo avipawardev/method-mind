@@ -933,6 +933,26 @@ img { max-width: 100%; }
   font-size: 14.5px;
   line-height: 1.55;
 }
+.policy-page { min-height: 100vh; }
+.policy-main { padding: 48px 0 36px; max-width: 920px; }
+.policy-main h1 { margin: 8px 0 18px; letter-spacing: -0.04em; }
+.policy-copy { display: grid; gap: 12px; color: var(--muted); line-height: 1.65; }
+.policy-copy h2 { margin: 16px 0 0; color: var(--text); font-size: 20px; }
+.policy-copy p, .policy-copy li { margin: 0; }
+.policy-copy a { color: var(--green); font-weight: 700; }
+.policy-copy ul, .policy-copy ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.price-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 8px 0; }
+.price-card { border: 1px solid var(--line); border-radius: 16px; background: var(--card); padding: 18px; }
+.price-card h2 { margin: 0; font-size: 18px; }
+.price-amount { margin: 8px 0; color: var(--text); font-size: 28px; font-weight: 800; letter-spacing: -0.04em; }
+.price-card ul { margin-top: 10px; }
+.policy-links { display: flex; flex-wrap: wrap; gap: 12px; }
+.policy-links a { color: var(--text); font-weight: 700; }
+.policy-links a:hover { color: var(--green); }
+@media (max-width: 720px) {
+  .price-grid { grid-template-columns: 1fr; }
+  .site-footer-bar { flex-direction: column; }
+}
 .site-footer { padding: 0 0 48px; }
 .site-footer-card {
   border: 1px solid var(--line);

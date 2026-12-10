@@ -23,6 +23,7 @@ import { ProfileEditPage, ProfilePage } from "./pages/ProfilePage";
 import { LoginPage } from "./pages/LoginPage";
 import { RankingPage } from "./pages/RankingPage";
 import { SupportPage } from "./pages/SupportPage";
+import { AboutPage, ContactPage, PricingPage, PrivacyPage, RefundPage, TermsPage } from "./pages/PolicyPages";
 
 export default function App() {
   return (
@@ -31,6 +32,12 @@ export default function App() {
         <BrowserRouter>
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/contact" element={<ContactPage />} />
+          <Route path="/pricing" element={<PricingPage />} />
+          <Route path="/terms" element={<TermsPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/refund" element={<RefundPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/learn" element={<LearnLayout />}>
             <Route index element={<Navigate to="courses" replace />} />
