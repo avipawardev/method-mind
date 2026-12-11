@@ -35,6 +35,16 @@ export type StoredProgress = {
   activity: Record<string, number>;
   sandbox: string;
   pythonPad: string;
+  freezes: string[];
+  dailyDone: string[];
+  reviewDone: string[];
+  reviews: Record<string, { due: string; step: number }>;
+  misses: Record<string, number>;
+  mocks: { id: string; at: string; score: number; total: number; kind: string; week: string }[];
+  lastHref: string;
+  lastTitle: string;
+  certificates: string[];
+  planDone: string[];
 };
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -166,6 +176,52 @@ export function parseProgress(input: unknown): { ok: true; state: StoredProgress
     };
   }
 
+  const freezes = source.freezes === undefined ? [] : idList(source.freezes, 800);
+  const dailyDone = source.dailyDone === undefined ? [] : idList(source.dailyDone, 4000);
+  const reviewDone = source.reviewDone === undefined ? [] : idList(source.reviewDone, 5000);
+  const certificates = source.certificates === undefined ? [] : idList(source.certificates, 20);
+  const planDone = source.planDone === undefined ? [] : idList(source.planDone, 2000);
+  const misses = source.misses === undefined ? {} : countMap(source.misses, 5000, 1000, (key) => safeKey(key, 120));
+  if (!freezes || !dailyDone || !reviewDone || !certificates || !planDone || !misses) return { ok: false };
+
+  const reviews: StoredProgress["reviews"] = {};
+  if (source.reviews !== undefined) {
+    const reviewSource = record(source.reviews);
+    if (!reviewSource || Object.keys(reviewSource).length > 5000) return { ok: false };
+    for (const [key, item] of Object.entries(reviewSource)) {
+      const row = record(item);
+      if (!safeKey(key, 120) || !row || typeof row.due !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.due)) return { ok: false };
+      if (typeof row.step !== "number" || row.step < 1 || row.step > 2) return { ok: false };
+      reviews[key] = { due: row.due, step: Math.floor(row.step) };
+    }
+  }
+
+  const mocks: StoredProgress["mocks"] = [];
+  if (source.mocks !== undefined) {
+    if (!Array.isArray(source.mocks) || source.mocks.length > 400) return { ok: false };
+    for (const item of source.mocks) {
+      const row = record(item);
+      if (!row || typeof row.id !== "string" || !safeKey(row.id, 80)) return { ok: false };
+      if (typeof row.at !== "string" || row.at.length > 40) return { ok: false };
+      if (typeof row.kind !== "string" || row.kind.length > 40) return { ok: false };
+      if (typeof row.week !== "string" || row.week.length > 20) return { ok: false };
+      if (typeof row.score !== "number" || typeof row.total !== "number") return { ok: false };
+      if (!Number.isFinite(row.score) || !Number.isFinite(row.total) || row.score < 0 || row.total < 0 || row.total > 100) return { ok: false };
+      mocks.push({
+        id: row.id,
+        at: row.at,
+        score: Math.floor(row.score),
+        total: Math.floor(row.total),
+        kind: row.kind,
+        week: row.week,
+      });
+    }
+  }
+
+  const lastHref = typeof source.lastHref === "string" ? source.lastHref.slice(0, 180) : "";
+  const lastTitle = typeof source.lastTitle === "string" ? stripControls(source.lastTitle).slice(0, 120) : "";
+  if (lastHref && (!lastHref.startsWith("/learn/") || lastHref.includes("\\"))) return { ok: false };
+
   return {
     ok: true,
     state: {
@@ -187,6 +243,16 @@ export function parseProgress(input: unknown): { ok: true; state: StoredProgress
       activity,
       sandbox: source.sandbox,
       pythonPad: source.pythonPad,
+      freezes,
+      dailyDone,
+      reviewDone,
+      reviews,
+      misses,
+      mocks,
+      lastHref,
+      lastTitle,
+      certificates,
+      planDone,
     },
   };
 }
@@ -257,5 +323,13 @@ export function mergeStored(existing: StoredProgress, incoming: StoredProgress):
     langs: { ...existing.langs, ...incoming.langs },
     submissions: mergeSubmissions(existing.submissions, incoming.submissions),
     activity: maxCounts(existing.activity, incoming.activity),
+    freezes: unionIds(existing.freezes ?? [], incoming.freezes ?? []),
+    dailyDone: unionIds(existing.dailyDone ?? [], incoming.dailyDone ?? []),
+    reviewDone: unionIds(existing.reviewDone ?? [], incoming.reviewDone ?? []),
+    reviews: { ...(existing.reviews ?? {}), ...(incoming.reviews ?? {}) },
+    misses: maxCounts(existing.misses ?? {}, incoming.misses ?? {}),
+    mocks: [...(existing.mocks ?? []), ...(incoming.mocks ?? [])].filter((row, index, rows) => rows.findIndex((item) => item.id === row.id) === index),
+    certificates: unionIds(existing.certificates ?? [], incoming.certificates ?? []),
+    planDone: unionIds(existing.planDone ?? [], incoming.planDone ?? []),
   };
 }

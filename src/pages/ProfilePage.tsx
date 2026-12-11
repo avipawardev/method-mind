@@ -4,7 +4,7 @@ import { useAuth, type Account, type ProfilePatch } from "../lib/auth";
 import { assignmentProblems, onSheet, problems, puzzles, readings, sheetTopics } from "../data";
 import { pythonConcepts, pythonProblems } from "../data/python";
 import { isLang, languageOptions } from "../lib/languages";
-import { longestStreak, streakEndingToday, useStore } from "../lib/store";
+import { habitOf, longestStreak, streakActivity, streakEndingToday, useStore } from "../lib/store";
 import { RewardPanel } from "./Rewards";
 
 const levels = ["easy", "medium", "hard"] as const;
@@ -14,8 +14,8 @@ export function ProfilePage() {
   const { state } = useStore();
   const name = (auth.user?.name || state.name).trim();
   const username = auth.user?.username ?? "";
-  const days = streakEndingToday(state.activity);
-  const best = longestStreak(state.activity);
+  const days = streakEndingToday(streakActivity(state.activity, habitOf(state).freezes));
+  const best = longestStreak(streakActivity(state.activity, habitOf(state).freezes));
   const solvedCount = Object.keys(state.solved).length;
 
   const sheetTopicsIds = new Set(sheetTopics("patterns").map((topic) => topic.id));

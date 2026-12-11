@@ -22,10 +22,12 @@ import { NoteBox } from "./bits";
 import { ProblemStatement, statementForCode } from "./ProblemStatement";
 import { RewardPanel } from "./Rewards";
 import { SolveColumn } from "./CaseList";
+import { LessonAccess, pythonLessonFree, useCourseAccess } from "./CourseGate";
 import { Compiler, RunConsole } from "./CodeEditor";
 
 export function PythonCoursePage() {
   const { state } = useStore();
+  const access = useCourseAccess();
   const days = streakEndingToday(state.activity);
   const best = longestStreak(state.activity);
   const totals = tally(state.checks, state.solved, state.watched);
@@ -96,6 +98,7 @@ export function PythonCoursePage() {
                     <b>
                       {concept.order}. {concept.title}
                     </b>
+                    <LessonAccess free={pythonLessonFree(concept.id)} ready={access.ready} subscribed={access.subscribed} />
                     <p>
                       {concept.summary} · {row.watched ? "video watched" : "video"} · {row.mcq}/{row.mcqTotal} questions ·{" "}
                       {row.code}/{row.codeTotal} code
@@ -333,7 +336,8 @@ export function CoursesPage() {
   const cards = [
     {
       title: "Python",
-      status: "Open now",
+      status: "Subscription",
+      access: "premium" as const,
       href: "/learn/python",
       text: `${pythonConcepts.length} sessions from the Telusko Python 2026 course, each with the video, notes, questions, and coding problems.`,
       done: python.checksDone + python.codeDone + python.watched,
@@ -342,7 +346,8 @@ export function CoursesPage() {
     },
     {
       title: "Algorithms",
-      status: "Open now",
+      status: "Subscription",
+      access: "premium" as const,
       href: "/learn/algorithms",
       text: "The concept for each algorithm, then an assignment with questions and coding problems.",
       done: algorithmsDone,
@@ -352,6 +357,7 @@ export function CoursesPage() {
     {
       title: "DSA sheet",
       status: "Open now",
+      access: "free" as const,
       href: "/learn/sheet/patterns",
       text: "The problem list, from arrays through dynamic programming.",
       done: sheetDone,
@@ -361,6 +367,7 @@ export function CoursesPage() {
     {
       title: "Quant aptitude",
       status: "Open now",
+      access: "free" as const,
       href: "/learn/aptitude/number-system",
       text: "Number system, percentages, ratio, work, averages, and speed.",
       done: aptitudeDone,
@@ -370,6 +377,7 @@ export function CoursesPage() {
     {
       title: "Practice pad",
       status: "Optional",
+      access: "free" as const,
       href: "/learn/sandbox",
       text: "A scratch editor for trying a line of code. Nothing here is graded, so use it only when you want it.",
       done: 0,
@@ -379,6 +387,7 @@ export function CoursesPage() {
     {
       title: "Puzzles",
       status: "Open now",
+      access: "free" as const,
       href: "/learn/puzzles",
       text: "Reasoning problems with the explanation after you commit to an answer.",
       done: puzzlesDone,
@@ -387,7 +396,8 @@ export function CoursesPage() {
     },
     {
       title: "JavaScript",
-      status: "Open now",
+      status: "Subscription",
+      access: "premium" as const,
       href: "/learn/javascript",
       text: `${javascriptConcepts.length} sessions from Hitesh Choudhary's JavaScript course, with notes, questions, and a browser preview for HTML, CSS, and JavaScript.`,
       done: javascriptProblems.filter((problem) => state.solved[problem.id]).length + javascriptConcepts.filter((concept) => state.watched.includes(concept.id)).length,
@@ -470,6 +480,8 @@ export function CoursesPage() {
           return (
             <article key={card.title} className="card" style={{ padding: 18 }}>
               <div className="kicker">{card.status}</div>
+              {"access" in card && card.access === "premium" ? <span className="plan-badge premium">Premium · first 4 lessons free</span> : null}
+              {"access" in card && card.access === "free" ? <span className="plan-badge free">Free</span> : null}
               <h2>{card.title}</h2>
               <p className="muted">{card.text}</p>
               <p className="faint">{card.note}</p>

@@ -8,6 +8,8 @@ import { rewardsFor } from "../lib/rewards";
 import { longestStreak, streakEndingToday, useStore } from "../lib/store";
 import { AccountMenu, ThemeButton } from "./HomePage";
 import { BrainMark } from "./Marks";
+import { CourseGate } from "./CourseGate";
+import { HabitSync } from "./HabitSync";
 
 const links = [
   {
@@ -127,8 +129,11 @@ export function LearnLayout() {
         <ThemeButton />
         <RailAccount />
       </aside>
+      <HabitSync />
       <main className="stage">
-        <Outlet />
+        <CourseGate>
+          <Outlet />
+        </CourseGate>
       </main>
       {wide ? null : <Pulse />}
     </div>

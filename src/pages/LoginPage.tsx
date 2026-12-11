@@ -82,8 +82,8 @@ export function LoginPage() {
               <span>Lessons</span>
             </p>
             <p>
-              <b>10K</b>
-              <span>Learners</span>
+              <b>Free</b>
+              <span>To start</span>
             </p>
           </div>
         </aside>

@@ -4,6 +4,7 @@ import { domainOrder, problemById, problems, puzzles, readings, topicById } from
 import { pythonProblems } from "../data/python";
 import { runUserCode, type RunResult } from "../lib/runner";
 import { useStore } from "../lib/store";
+import { RevisionDue } from "./HabitPages";
 import { Checks, NoteBox, Sections, slug } from "./bits";
 import { Compiler, RunConsole } from "./CodeEditor";
 
@@ -74,8 +75,13 @@ export function AptitudePage() {
   return (
     <article>
       <p className="kicker">Aptitude</p>
-      <h1>Quant, practiced on the page</h1>
-      <p className="muted">Rules first, then a few questions with the reason underneath. Write extra working in the note.</p>
+      <h1>Quant, reasoning, verbal, and data interpretation</h1>
+      <p className="muted">Rules first, then questions with the explanation underneath. These chapters and explanations stay free.</p>
+      <p className="muted">
+        <Link to="/learn/mock">This week’s free mock</Link>
+        {" · "}
+        <Link to="/learn/companies">Company patterns</Link>
+      </p>
       <div className="group">
         {list.map((reading) => (
           <Link key={reading.id} to={`/learn/aptitude/${reading.id}`} className="topic-block">
@@ -102,6 +108,17 @@ export function ReadingPage({ area }: { area: "domain" | "aptitude" }) {
     <div className="split">
       <article className="prose">
         <p className="kicker">{reading.kicker}</p>
+        {area === "aptitude" ? (
+          <p className="muted">
+            <Link to="/learn/aptitude">All aptitude chapters</Link>
+            {" · "}
+            <Link to="/learn/daily">Daily challenge</Link>
+            {" · "}
+            <Link to="/learn/mock">Weekly mock</Link>
+            {" · "}
+            <Link to="/learn/free">Free practice</Link>
+          </p>
+        ) : null}
         <h1>{reading.title}</h1>
         <p>{reading.summary}</p>
         <Sections sections={reading.sections} />
@@ -109,6 +126,11 @@ export function ReadingPage({ area }: { area: "domain" | "aptitude" }) {
         <NoteBox id={`reading:${reading.id}`} label="Notes for this chapter" />
       </article>
       <aside>
+        {area === "aptitude" ? (
+          <Link to="/learn/aptitude" className="choice">
+            All aptitude chapters
+          </Link>
+        ) : null}
         <div className="kicker">In this room</div>
         {list.map((item) => (
           <Link key={item.id} to={`${base}/${item.id}`} className="choice">
@@ -218,6 +240,7 @@ export function ReviewPage() {
   const notes = Object.entries(state.notes).filter(([, text]) => text.trim());
   return (
     <article>
+      <RevisionDue />
       <p className="kicker">Review</p>
       <h1>What to look at again</h1>
       <h2>Flagged</h2>

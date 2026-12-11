@@ -1,9 +1,11 @@
 import { Link } from "react-router-dom";
 import { assignmentProblems, groupedTopics, sheetTopics } from "../data";
 import { useStore } from "../lib/store";
+import { LessonAccess, algorithmLessonFree, useCourseAccess } from "./CourseGate";
 
 export function AlgorithmsPage() {
   const { state } = useStore();
+  const access = useCourseAccess();
   const topics = sheetTopics("patterns");
   const done = topics.filter((topic) => topicDone(topic.checks, state.checks, assignmentProblems(topic.id), state.solved)).length;
 
@@ -63,6 +65,7 @@ export function AlgorithmsPage() {
                   <i className={complete ? "dot-state on" : "dot-state"} />
                   <span>
                     <b>{topic.title}</b>
+                    <LessonAccess free={algorithmLessonFree(topic.id)} ready={access.ready} subscribed={access.subscribed} />
                     <p>
                       {topic.summary} · {answered}/{topic.checks.length} questions · {items.length} practice problems
                     </p>

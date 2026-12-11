@@ -12,13 +12,16 @@ type RankRow = {
 
 export function RankingPage() {
   const [rows, setRows] = useState<RankRow[] | null>(null);
+  const [weekly, setWeekly] = useState<RankRow[]>([]);
+  const [board, setBoard] = useState<"all" | "week">("all");
   const [error, setError] = useState("");
 
   useEffect(() => {
     let gone = false;
     void fetch("/api/ranking", { credentials: "same-origin" })
       .then(async (response) => {
-        const body = (await response.json()) as { rows?: RankRow[]; error?: string };
+        const body = (await response.json()) as { rows?: RankRow[]; weekly?: RankRow[]; error?: string };
+        if (body.weekly) setWeekly(body.weekly);
         if (!response.ok || !body.rows) throw new Error(body.error || "The ranking could not be loaded.");
         return body.rows;
       })
@@ -50,6 +53,15 @@ export function RankingPage() {
         </p>
       ) : null}
       {error ? <p className="auth-error">{error}</p> : null}
+      <div className="btn-row" style={{ marginTop: 12 }}>
+        <button className={board === "all" ? "btn-green" : "btn-ghost"} onClick={() => setBoard("all")}>
+          All time
+        </button>
+        <button className={board === "week" ? "btn-green" : "btn-ghost"} onClick={() => setBoard("week")}>
+          This week
+        </button>
+      </div>
+      {rows && (board === "all" ? rows : weekly).length === 0 ? <p className="muted">No students are on this board yet.</p> : null}
       {rows ? (
         <div className="card rank-card">
           <table className="rank-table">
@@ -62,7 +74,7 @@ export function RankingPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {(board === "all" ? rows : weekly).map((row) => (
                 <tr key={`${row.bot ? "bot" : "user"}-${row.username}`} className={row.you ? "you" : ""}>
                   <td>{row.rank}</td>
                   <td>

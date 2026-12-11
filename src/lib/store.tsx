@@ -14,6 +14,9 @@ export type Submission = {
   results: { ok: boolean; expected: unknown; got?: unknown; error?: string; printed?: string }[];
 };
 
+export type MockScore = { id: string; at: string; score: number; total: number; kind: string; week: string };
+export type ReviewDue = { due: string; step: number };
+
 export type ProgressState = {
   name: string;
   theme: "dark" | "light";
@@ -33,7 +36,36 @@ export type ProgressState = {
   activity: Record<string, number>;
   sandbox: string;
   pythonPad: string;
+  freezes: string[];
+  dailyDone: string[];
+  reviewDone: string[];
+  reviews: Record<string, ReviewDue>;
+  misses: Record<string, number>;
+  mocks: MockScore[];
+  lastHref: string;
+  lastTitle: string;
+  certificates: string[];
+  planDone: string[];
 };
+
+export function habitOf(state: ProgressState) {
+  return {
+    freezes: state.freezes ?? [],
+    dailyDone: state.dailyDone ?? [],
+    reviewDone: state.reviewDone ?? [],
+    reviews: state.reviews ?? {},
+    misses: state.misses ?? {},
+    mocks: state.mocks ?? [],
+    lastHref: state.lastHref ?? "",
+    lastTitle: state.lastTitle ?? "",
+    certificates: state.certificates ?? [],
+    planDone: state.planDone ?? [],
+  };
+}
+
+function withHabit(state: ProgressState): ProgressState {
+  return { ...state, ...habitOf(state) };
+}
 
 const KEY = "keystone-progress-v1";
 const THEME_KEY = "keystone-theme";
@@ -85,6 +117,16 @@ const empty = (): ProgressState => ({
   activity: {},
   sandbox: starterSandbox,
   pythonPad: starterPython,
+  freezes: [],
+  dailyDone: [],
+  reviewDone: [],
+  reviews: {},
+  misses: {},
+  mocks: [],
+  lastHref: "",
+  lastTitle: "",
+  certificates: [],
+  planDone: [],
 });
 
 function load(): ProgressState {
@@ -111,6 +153,16 @@ function load(): ProgressState {
       activity: parsed.activity ?? {},
       sandbox: parsed.sandbox ?? starterSandbox,
       pythonPad: parsed.pythonPad ?? starterPython,
+      freezes: parsed.freezes ?? [],
+      dailyDone: parsed.dailyDone ?? [],
+      reviewDone: parsed.reviewDone ?? [],
+      reviews: parsed.reviews ?? {},
+      misses: parsed.misses ?? {},
+      mocks: parsed.mocks ?? [],
+      lastHref: parsed.lastHref ?? "",
+      lastTitle: parsed.lastTitle ?? "",
+      certificates: parsed.certificates ?? [],
+      planDone: parsed.planDone ?? [],
     };
   } catch {
     return empty();
@@ -223,6 +275,16 @@ function mergeProgress(
     activity: maxCounts(remote.activity, local.activity),
     sandbox,
     pythonPad,
+    freezes: [...new Set([...(remote.freezes ?? []), ...(local.freezes ?? [])])],
+    dailyDone: [...new Set([...(remote.dailyDone ?? []), ...(local.dailyDone ?? [])])],
+    reviewDone: [...new Set([...(remote.reviewDone ?? []), ...(local.reviewDone ?? [])])],
+    reviews: overlay(remote.reviews ?? {}, local.reviews ?? {}),
+    misses: maxCounts(remote.misses ?? {}, local.misses ?? {}),
+    mocks: [...(remote.mocks ?? []), ...(local.mocks ?? [])].filter((row, index, rows) => rows.findIndex((item) => item.id === row.id) === index),
+    lastHref: (preferLocal ? local.lastHref || remote.lastHref : remote.lastHref || local.lastHref) ?? "",
+    lastTitle: (preferLocal ? local.lastTitle || remote.lastTitle : remote.lastTitle || local.lastTitle) ?? "",
+    certificates: [...new Set([...(remote.certificates ?? []), ...(local.certificates ?? [])])],
+    planDone: [...new Set([...(remote.planDone ?? []), ...(local.planDone ?? [])])],
   };
 }
 
@@ -261,6 +323,16 @@ type Store = {
   setLang: (id: string, language: string) => void;
   setSandbox: (code: string) => void;
   setPythonPad: (code: string) => void;
+  saveHabit: (patch: Partial<ProgressState>) => void;
+  noteMiss: (id: string) => void;
+  rememberPlace: (href: string, title: string) => void;
+  finishDaily: (id: string) => void;
+  scheduleReview: (id: string) => void;
+  completeReview: (id: string) => void;
+  applyFreezes: (days: string[]) => void;
+  recordMock: (row: MockScore) => void;
+  awardCertificate: (id: string) => void;
+  finishPlan: (id: string) => void;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -291,14 +363,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       try {
         const loaded = await loadRef.current();
         if (!loaded.ok) return;
-        const remote = loaded.state ?? empty();
-        const merged = mergeProgress(remote, local, { keepRemoteTheme: false, preferLocal: true });
+        const remote = withHabit(loaded.state ?? empty());
+        const merged = mergeProgress(remote, withHabit(local), { keepRemoteTheme: false, preferLocal: true });
         const rev = loaded.rev + 1;
         if (rev > 1_000_000_000) return;
         const result = await saveRef.current(merged, rev);
         if (!result.ok || result.stale) return;
         const storedRev = result.rev ?? rev;
-        const stored = result.state ?? merged;
+        const stored = withHabit(result.state ?? merged);
         localStorage.setItem(REV_KEY, String(storedRev));
         localStorage.setItem(ACK_KEY, String(storedRev));
         localStorage.setItem(KEY, JSON.stringify(stored));
@@ -387,7 +459,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       holdSave.current = false;
       const local = load();
       const owner = localStorage.getItem(OWNER_KEY);
-      const remote = loaded.state ?? empty();
+      const remote = withHabit(loaded.state ?? empty());
       const unsynced =
         owner === userId && Number(localStorage.getItem(REV_KEY) ?? "0") > Number(localStorage.getItem(ACK_KEY) ?? "0");
       const legacy = !owner && hasWork(local);
@@ -405,14 +477,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (cancel || seenUser.current !== userId) return;
         if (result.ok && !result.stale) {
           saved = true;
-          if (result.state) next = result.state;
+          if (result.state) next = withHabit(result.state);
         }
       }
       if (saved) localStorage.setItem(ACK_KEY, String(rev));
       if (!shouldSave || saved) localStorage.setItem(OWNER_KEY, userId);
       localStorage.setItem(KEY, JSON.stringify(next));
       skipSave.current = saved;
-      setState(next);
+      setState(withHabit(next));
       setReady(true);
     })();
     return () => {
@@ -501,12 +573,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       markSolved: (id) =>
         setState((current) => {
           if (current.solved[id]) return current;
+          const reviews = habitOf(current).reviews;
+          const due = new Date();
+          due.setDate(due.getDate() + 3);
+          const month = String(due.getMonth() + 1).padStart(2, "0");
+          const day = String(due.getDate()).padStart(2, "0");
           return {
             ...current,
             solved: {
               ...current.solved,
               [id]: { at: new Date().toISOString(), withHint: (current.hints[id] ?? 0) > 0 },
             },
+            reviews: reviews[id] ? reviews : { ...reviews, [id]: { due: `${due.getFullYear()}-${month}-${day}`, step: 1 } },
             activity: bump(current.activity),
           };
         }),
@@ -552,8 +630,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setState((current) => {
           const picks = { ...current.picks, [id]: index };
           const tried = current.tried.includes(id) ? current.tried : [...current.tried, id];
-          if (!correct || current.checks.includes(id)) return { ...current, picks, tried };
-          return { ...current, picks, tried, checks: [...current.checks, id], activity: bump(current.activity) };
+          const misses = correct ? habitOf(current).misses : { ...habitOf(current).misses, [id]: (habitOf(current).misses[id] ?? 0) + 1 };
+          if (!correct || current.checks.includes(id)) return { ...current, picks, tried, misses };
+          return { ...current, picks, tried, misses, checks: [...current.checks, id], activity: bump(current.activity) };
         }),
       gradeChecks: (rows) =>
         setState((current) => {
@@ -588,10 +667,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             submission.passed && !already
               ? { ...current.solved, [id]: { at: submission.at, withHint: (current.hints[id] ?? 0) > 0 } }
               : current.solved;
+          const reviews = habitOf(current).reviews;
+          const due = new Date();
+          due.setDate(due.getDate() + 3);
+          const month = String(due.getMonth() + 1).padStart(2, "0");
+          const day = String(due.getDate()).padStart(2, "0");
+          const misses = submission.passed
+            ? habitOf(current).misses
+            : { ...habitOf(current).misses, [id]: (habitOf(current).misses[id] ?? 0) + 1 };
           return {
             ...current,
             tried,
             solved,
+            misses,
+            reviews:
+              submission.passed && !reviews[id]
+                ? { ...reviews, [id]: { due: `${due.getFullYear()}-${month}-${day}`, step: 1 } }
+                : reviews,
             activity: submission.passed && !already ? bump(current.activity) : current.activity,
             submissions: { ...current.submissions, [id]: submission },
             drafts: { ...current.drafts, [`${id}:${submission.language}`]: submission.code },
@@ -601,6 +693,76 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setState((current) => (isLang(language) ? { ...current, langs: { ...current.langs, [id]: language } } : current)),
       setSandbox: (code) => setState((current) => ({ ...current, sandbox: code })),
       setPythonPad: (code) => setState((current) => ({ ...current, pythonPad: code })),
+      saveHabit: (patch) => setState((current) => ({ ...current, ...patch })),
+      noteMiss: (id) =>
+        setState((current) => ({
+          ...current,
+          misses: { ...habitOf(current).misses, [id]: (habitOf(current).misses[id] ?? 0) + 1 },
+        })),
+      rememberPlace: (href, title) =>
+        setState((current) => (current.lastHref === href ? current : { ...current, lastHref: href, lastTitle: title })),
+      finishDaily: (id) =>
+        setState((current) => {
+          const dailyDone = habitOf(current).dailyDone;
+          if (dailyDone.includes(id)) return current;
+          return { ...current, dailyDone: [...dailyDone, id], activity: bump(current.activity) };
+        }),
+      scheduleReview: (id) =>
+        setState((current) => {
+          const reviews = habitOf(current).reviews;
+          if (reviews[id]) return current;
+          const due = new Date();
+          due.setDate(due.getDate() + 3);
+          const month = String(due.getMonth() + 1).padStart(2, "0");
+          const day = String(due.getDate()).padStart(2, "0");
+          return { ...current, reviews: { ...reviews, [id]: { due: `${due.getFullYear()}-${month}-${day}`, step: 1 } } };
+        }),
+      completeReview: (id) =>
+        setState((current) => {
+          const habit = habitOf(current);
+          const row = habit.reviews[id];
+          if (!row || row.due > today()) return current;
+          const key = `${id}:${row.step}`;
+          const reviews = { ...habit.reviews };
+          if (row.step >= 2) delete reviews[id];
+          else {
+            const due = new Date();
+            due.setDate(due.getDate() + 7);
+            const month = String(due.getMonth() + 1).padStart(2, "0");
+            const day = String(due.getDate()).padStart(2, "0");
+            reviews[id] = { due: `${due.getFullYear()}-${month}-${day}`, step: 2 };
+          }
+          return {
+            ...current,
+            reviews,
+            reviewDone: habit.reviewDone.includes(key) ? habit.reviewDone : [...habit.reviewDone, key],
+            activity: bump(current.activity),
+          };
+        }),
+      applyFreezes: (days) =>
+        setState((current) => {
+          const freezes = habitOf(current).freezes;
+          const next = [...freezes];
+          for (const day of days) if (!next.includes(day)) next.push(day);
+          return next.length === freezes.length ? current : { ...current, freezes: next };
+        }),
+      recordMock: (row) =>
+        setState((current) => {
+          const mocks = habitOf(current).mocks;
+          const prior = mocks.find((item) => item.id === row.id);
+          if (prior && prior.score >= row.score) return current;
+          return { ...current, mocks: [...mocks.filter((item) => item.id !== row.id), row], activity: bump(current.activity) };
+        }),
+      awardCertificate: (id) =>
+        setState((current) => {
+          const certificates = habitOf(current).certificates;
+          return certificates.includes(id) ? current : { ...current, certificates: [...certificates, id] };
+        }),
+      finishPlan: (id) =>
+        setState((current) => {
+          const planDone = habitOf(current).planDone;
+          return planDone.includes(id) ? current : { ...current, planDone: [...planDone, id], activity: bump(current.activity) };
+        }),
     };
   }, [state, ready, loadError]);
 
@@ -611,6 +773,12 @@ export function useStore(): Store {
   const store = useContext(Ctx);
   if (!store) throw new Error("useStore must be used inside StoreProvider");
   return store;
+}
+
+export function streakActivity(activity: Record<string, number>, freezes: string[] = []): Record<string, number> {
+  const next = { ...activity };
+  for (const day of freezes) if (!next[day]) next[day] = 1;
+  return next;
 }
 
 export function streakEndingToday(activity: Record<string, number>): number {

@@ -7,6 +7,8 @@ export type RewardInput = {
   checks: string[];
   puzzles: string[];
   activity: Record<string, number>;
+  dailyDone?: string[];
+  reviewDone?: string[];
 };
 
 export type RewardBadge = {
@@ -95,7 +97,9 @@ export function rewardsFor(input: RewardInput): RewardSnapshot {
   const javascriptLessons = finishedLessons(sets.javascript, input.checks, input.solved);
   const algorithmLessons = finishedLessons(sets.algorithms, input.checks, input.solved);
   const lessons = pythonLessons + javascriptLessons + algorithmLessons;
-  const marks = input.checks.length * 10 + clean * 25 + hinted * 15 + input.puzzles.length * 15 + lessons * 40;
+  const dailyDone = "dailyDone" in input && Array.isArray(input.dailyDone) ? input.dailyDone.length : 0;
+  const reviewDone = "reviewDone" in input && Array.isArray(input.reviewDone) ? input.reviewDone.length : 0;
+  const marks = input.checks.length * 10 + clean * 25 + hinted * 15 + input.puzzles.length * 15 + lessons * 40 + dailyDone * 5 + reviewDone * 8;
   const current = { title: titleFor(marks), at: [...ladder].reverse().find((step) => marks >= step.at)?.at ?? 0 };
   const upcoming = ladder.find((step) => step.at > marks) ?? null;
   const span = upcoming ? upcoming.at - (current?.at ?? 0) : 1;

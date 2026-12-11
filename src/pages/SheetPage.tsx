@@ -95,17 +95,16 @@ function PatternSheet() {
       <section className="sheet-block">
         <div className="spread">
           <div>
-            <h2>Pattern sheet</h2>
+            <h2>Topics</h2>
             <p className="muted">Open a topic and work the problems in that group.</p>
           </div>
-          <span className="count-pill">{patternTopics.length} topics</span>
+          <span className="count-pill">
+            {solvedCount}/{source.length} solved
+          </span>
         </div>
         <div className="bar sheet-bar">
           <span style={{ width: `${source.length ? (solvedCount / source.length) * 100 : 0}%` }} />
         </div>
-        <p className="faint">
-          {solvedCount}/{source.length} solved · {source.length ? Math.round((solvedCount / source.length) * 100) : 0}%
-        </p>
         <div className="filters">
           <input className="search" placeholder="Search problems..." value={query} onChange={(event) => setQuery(event.target.value)} />
           <select className="select" value={difficulty} onChange={(event) => setDifficulty(event.target.value as "all" | Difficulty)} style={{ maxWidth: 180 }}>

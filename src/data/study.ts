@@ -1,4 +1,5 @@
 import type { CourseCard, Puzzle, Reading } from "./types";
+import { moreAptitude } from "./aptitudeMore";
 
 const check = (
   id: string,
@@ -8,7 +9,7 @@ const check = (
   why: string,
 ) => ({ id, q, choices, answer, why });
 
-export const readings: Reading[] = [
+const readingBase: Reading[] = [
   {
     id: "oop",
     area: "domain",
@@ -497,6 +498,8 @@ export const readings: Reading[] = [
     ],
   },
 ];
+
+export const readings: Reading[] = [...readingBase, ...moreAptitude];
 
 export const puzzles: Puzzle[] = [
   {

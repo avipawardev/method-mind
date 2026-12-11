@@ -15,13 +15,23 @@ export type RankRow = RankStudent & {
   title: string;
 };
 
-export const botStudents: RankStudent[] = [
-  { username: "ananya_sharma", name: "Ananya Sharma", marks: 486, bot: true },
-  { username: "rohan_mehta", name: "Rohan Mehta", marks: 451, bot: true },
-  { username: "priya_nair", name: "Priya Nair", marks: 402, bot: true },
-  { username: "arjun_deshmukh", name: "Arjun Deshmukh", marks: 368, bot: true },
-  { username: "kavya_iyer", name: "Kavya Iyer", marks: 312, bot: true },
-];
+export function weekMarks(state: { solved?: Record<string, { at?: string; withHint?: boolean }>; dailyDone?: string[] } | undefined): number {
+  if (!state) return 0;
+  const now = new Date();
+  const weekday = now.getDay() || 7;
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - weekday + 1);
+  const startKey = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`;
+  let marks = 0;
+  for (const row of Object.values(state.solved ?? {})) {
+    if (!row?.at || row.at.slice(0, 10) < startKey) continue;
+    marks += row.withHint ? 15 : 25;
+  }
+  for (const id of state.dailyDone ?? []) {
+    const day = id.slice(2, 12);
+    if (day >= startKey) marks += 5;
+  }
+  return marks;
+}
 
 export function accountMarks(state: StoredProgress | undefined): number {
   return marksFor(state);

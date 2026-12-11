@@ -32,7 +32,7 @@ import {
 } from "./http.ts";
 import { beginOAuth, finishOAuth } from "./oauth.ts";
 import { hasSavedWork, mergeStored, parseProgress, type StoredProgress } from "./progress.ts";
-import { accountMarks, botStudents, rankStudents } from "./ranking.ts";
+import { accountMarks, rankStudents, weekMarks } from "./ranking.ts";
 import { listSupport, openSupport, replySupport, type SupportDoc } from "./support.ts";
 import { billingStatus, cancelSubscription, startCheckout, verifyCheckout } from "./billing.ts";
 
@@ -558,7 +558,7 @@ async function runCode(req: IncomingMessage, res: ServerResponse) {
   sendJson(res, 200, result);
 }
 
-let rankCache: { at: number; rows: ReturnType<typeof rankStudents> } | null = null;
+let rankCache: { at: number; rows: ReturnType<typeof rankStudents>; weekly: ReturnType<typeof rankStudents> } | null = null;
 
 async function ranking(req: IncomingMessage, res: ServerResponse) {
   if (!allow(`rank:${clientIp(req)}`, 30, MINUTE)) {
@@ -578,8 +578,9 @@ async function ranking(req: IncomingMessage, res: ServerResponse) {
   const user = found.user;
   if (!rankCache || Date.now() - rankCache.at > 30_000) {
     const accounts = await db.users.find({}, { projection: { name: 1, username: 1 } }).toArray();
-    const saved = await db.progress.find({}, { projection: { userId: 1, "state.solved": 1, "state.checks": 1, "state.puzzles": 1 } }).toArray();
+    const saved = await db.progress.find({}, { projection: { userId: 1, "state.solved": 1, "state.checks": 1, "state.puzzles": 1, "state.dailyDone": 1, "state.reviewDone": 1 } }).toArray();
     const marksByUser = new Map(saved.map((doc) => [doc.userId.toHexString(), accountMarks(doc.state)]));
+    const weekByUser = new Map(saved.map((doc) => [doc.userId.toHexString(), weekMarks(doc.state)]));
     const real = accounts.map((account) => ({
       username: account.username?.trim() || "student",
       name: account.name?.trim() || "Student",
@@ -587,11 +588,19 @@ async function ranking(req: IncomingMessage, res: ServerResponse) {
       bot: false,
       userId: account._id.toHexString(),
     }));
-    rankCache = { at: Date.now(), rows: rankStudents([...botStudents, ...real]) };
+    const weekly = accounts.map((account) => ({
+      username: account.username?.trim() || "student",
+      name: account.name?.trim() || "Student",
+      marks: weekByUser.get(account._id.toHexString()) ?? 0,
+      bot: false,
+      userId: account._id.toHexString(),
+    }));
+    rankCache = { at: Date.now(), rows: rankStudents(real), weekly: rankStudents(weekly) };
   }
   const yours = user._id.toHexString();
   sendJson(res, 200, {
     rows: rankCache.rows.map(({ userId, ...row }) => ({ ...row, you: userId === yours })),
+    weekly: rankCache.weekly.map(({ userId, ...row }) => ({ ...row, you: userId === yours })),
   });
 }
 

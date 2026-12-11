@@ -25,6 +25,19 @@ import { LoginPage } from "./pages/LoginPage";
 import { RankingPage } from "./pages/RankingPage";
 import { SupportPage } from "./pages/SupportPage";
 import { AboutPage, ContactPage, PricingPage, PrivacyPage, RefundPage, TermsPage } from "./pages/PolicyPages";
+import {
+  CertificatesPage,
+  CompaniesPage,
+  CompanyCodePage,
+  CompanyMockPage,
+  CompanyPage,
+  DailyPage,
+  FreePracticePage,
+  PlanPage,
+  SharePage,
+  WeakPage,
+  WeeklyMockPage,
+} from "./pages/HabitPages";
 
 export default function App() {
   return (
@@ -66,6 +79,17 @@ export default function App() {
             <Route path="aptitude/:topicId" element={<ReadingPage area="aptitude" />} />
             <Route path="puzzles" element={<PuzzleListPage />} />
             <Route path="puzzles/:puzzleId" element={<PuzzlePage />} />
+            <Route path="free" element={<FreePracticePage />} />
+            <Route path="daily" element={<DailyPage />} />
+            <Route path="mock" element={<WeeklyMockPage />} />
+            <Route path="mocks" element={<CompanyMockPage />} />
+            <Route path="companies" element={<CompaniesPage />} />
+            <Route path="companies/:companyId/code" element={<CompanyCodePage />} />
+            <Route path="companies/:companyId" element={<CompanyPage />} />
+            <Route path="plan" element={<PlanPage />} />
+            <Route path="weak" element={<WeakPage />} />
+            <Route path="certificates" element={<CertificatesPage />} />
+            <Route path="share" element={<SharePage />} />
             <Route path="courses" element={<CoursesPage />} />
             <Route path="ranking" element={<RankingPage />} />
             <Route path="support" element={<SupportPage />} />

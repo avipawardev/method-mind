@@ -21,6 +21,7 @@ import { SolveColumn } from "./CaseList";
 import { CodeEditor } from "./CodeEditor";
 import { WebBench, type PageResult } from "./WebBench";
 import { DeskSplit } from "./AssignmentDesk";
+import { LessonAccess, javascriptLessonFree, useCourseAccess } from "./CourseGate";
 
 const padHtml = htmlDocument(`<h1>Hello</h1>\n<p id="out">Change me from JavaScript.</p>\n<button id="go" type="button">Run</button>`);
 const padCss = `body { font-family: sans-serif; margin: 24px; }\nbutton { font: inherit; padding: 8px 12px; }\n`;
@@ -28,6 +29,7 @@ const padJs = `const button = document.querySelector("#go");\nconst out = docume
 
 export function JavaScriptCoursePage() {
   const { state } = useStore();
+  const access = useCourseAccess();
   const days = streakEndingToday(state.activity);
   const best = longestStreak(state.activity);
   const totals = tally(state.checks, state.solved, state.watched);
@@ -98,6 +100,7 @@ export function JavaScriptCoursePage() {
                     <b>
                       {concept.order}. {concept.title}
                     </b>
+                    <LessonAccess free={javascriptLessonFree(concept.id)} ready={access.ready} subscribed={access.subscribed} />
                     <p>
                       {concept.summary} · {row.watched ? "video watched" : "video"} · {row.mcq}/{row.mcqTotal} questions · {row.code}/
                       {row.codeTotal} code
