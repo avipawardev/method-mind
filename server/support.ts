@@ -36,6 +36,7 @@ type SupportUser = {
   email: string;
   name: string;
   username?: string;
+  billing?: { paidUntil?: Date; status?: string };
 };
 
 type ListedUser = { _id: ObjectId; email: string; name: string; username?: string };
@@ -65,7 +66,6 @@ function cleanTopic(value: unknown, kind: "help" | "bug"): SupportTopic | null {
   return list.find((topic) => topic === value) ?? null;
 }
 
-function cleanKind(value: unknown): "help" | "bug" {
 function cleanKind(value: unknown): SupportKind {
   if (value === "bug") return "bug";
   if (value === "mentorship") return "mentorship";
@@ -82,6 +82,7 @@ function weekStartUtc(now = new Date()): Date {
   const day = ist.getUTCDay() || 7;
   const startIst = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() - day + 1);
   return new Date(startIst - 5.5 * 60 * 60 * 1000);
+}
 
 function cleanPage(value: unknown): string {
   if (typeof value !== "string") return "";
@@ -94,7 +95,6 @@ function publicRequest(doc: SupportDoc, person?: { name: string; username: strin
   return {
     id: doc._id.toHexString(),
     topic: doc.topic,
-    kind: doc.kind === "bug" ? "bug" : "help",
     kind: doc.kind === "bug" ? "bug" : doc.kind === "mentorship" ? "mentorship" : "help",
     status: doc.status,
     createdAt: doc.createdAt.toISOString(),
@@ -145,7 +145,6 @@ export async function openSupport(req: IncomingMessage, res: ServerResponse, use
   }
   const body = (await readJson(req, 20_000)) as { topic?: unknown; message?: unknown; kind?: unknown; page?: unknown };
   const kind = cleanKind(body.kind);
-  const topic = cleanTopic(body.topic, kind);
   const topic = kind === "mentorship" ? "Weekly mentorship" : cleanTopic(body.topic, kind === "bug" ? "bug" : "help");
   const text = cleanMessage(body.message);
   const page = kind === "bug" ? cleanPage(body.page) : kind === "mentorship" ? "/learn/mentorship" : "";
@@ -177,6 +176,7 @@ export async function openSupport(req: IncomingMessage, res: ServerResponse, use
       sendJson(res, 400, { error: kind === "bug" ? "You already have open bug reports. Add a reply to one of them, or wait for an answer." : "You already have open requests. Add a reply to one of them, or wait for an answer." });
       return;
     }
+  }
   const now = new Date();
   const doc: SupportDoc = {
     _id: new ObjectId(),
