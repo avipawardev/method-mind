@@ -78,7 +78,10 @@ type RazorpayResult = {
 
 declare global {
   interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+    Razorpay?: new (options: Record<string, unknown>) => {
+      open: () => void;
+      on?: (event: string, handler: (response: { error?: { description?: string } }) => void) => void;
+    };
   }
 }
 
@@ -150,9 +153,9 @@ function SubscribeBox() {
           key: started.keyId,
           name: started.name,
           description: started.description,
-          amount: started.amount,
-          currency: started.currency,
-          ...(started.mode === "subscription" ? { subscription_id: started.subscriptionId } : { order_id: started.orderId }),
+          ...(started.mode === "subscription"
+            ? { subscription_id: started.subscriptionId }
+            : { order_id: started.orderId, amount: started.amount, currency: started.currency }),
           prefill: { email: started.email, name: started.customerName },
           theme: { color: "#1f8a4c" },
           handler: (result: RazorpayResult) => {
@@ -175,6 +178,10 @@ function SubscribeBox() {
               .finally(() => resolve());
           },
           modal: { ondismiss: () => resolve() },
+        });
+        checkout.on?.("payment.failed", (failure) => {
+          setMessage(failure.error?.description || "The payment did not go through.");
+          resolve();
         });
         checkout.open();
       });
@@ -501,8 +508,9 @@ export function RefundPage() {
       <p>You can leave checkout before paying. No charge is made until the payment is completed.</p>
       <h2>Cancelling the subscription</h2>
       <p>
-        You can cancel the monthly subscription at any time by emailing us from the account email. Cancellation stops
-        the next renewal. Access continues until the end of the month that has already been paid.
+        You can cancel the monthly subscription at any time from the <Link to="/pricing">pricing page</Link> while
+        signed in, or by emailing us from the account email. Cancellation stops the next renewal. Access continues
+        until the end of the month that has already been paid.
       </p>
       <h2>Refund window</h2>
       <p>

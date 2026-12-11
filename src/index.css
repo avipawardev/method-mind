@@ -118,7 +118,7 @@ img { max-width: 100%; }
   border: 1px solid var(--line);
   color: var(--muted);
 }
-.btn-ghost { background: transparent; border: 1px solid var(--line-strong); }
+.btn-ghost { background: transparent; border: 1px solid var(--line-strong); color: var(--text); }
 .watched-chip {
   display: inline-flex;
   align-items: center;
@@ -939,7 +939,7 @@ img { max-width: 100%; }
 .policy-copy { display: grid; gap: 12px; color: var(--muted); line-height: 1.65; }
 .policy-copy h2 { margin: 16px 0 0; color: var(--text); font-size: 20px; }
 .policy-copy p, .policy-copy li { margin: 0; }
-.policy-copy a { color: var(--green); font-weight: 700; }
+.policy-copy a:not(.btn-green):not(.btn-ghost) { color: var(--green); font-weight: 700; }
 .policy-copy ul, .policy-copy ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 .price-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 8px 0; }
 .price-card { border: 1px solid var(--line); border-radius: 16px; background: var(--card); padding: 18px; }

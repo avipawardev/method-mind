@@ -143,8 +143,9 @@ function guardWrite(req: IncomingMessage, res: ServerResponse): boolean {
   return true;
 }
 
-async function monthlyPlan(plans: Collection<PlanDoc>): Promise<string | null> {
-  const saved = await plans.findOne({ _id: "monthly", amount: AMOUNT_PAISE });
+async function monthlyPlan(plans: Collection<PlanDoc>, keyId: string): Promise<string | null> {
+  const id = keyId.startsWith("rzp_live_") ? "monthly-live" : "monthly-test";
+  const saved = await plans.findOne({ _id: id, amount: AMOUNT_PAISE });
   if (saved?.planId) return saved.planId;
   const created = await razorpay<{ id?: string }>("/plans", "POST", {
     period: "monthly",
@@ -157,7 +158,7 @@ async function monthlyPlan(plans: Collection<PlanDoc>): Promise<string | null> {
     },
   });
   if (!created.ok || !created.data.id) return null;
-  await plans.updateOne({ _id: "monthly" }, { $set: { planId: created.data.id, amount: AMOUNT_PAISE } }, { upsert: true });
+  await plans.updateOne({ _id: id }, { $set: { planId: created.data.id, amount: AMOUNT_PAISE } }, { upsert: true });
   return created.data.id;
 }
 
@@ -215,7 +216,7 @@ export async function startCheckout(req: IncomingMessage, res: ServerResponse) {
   }
   try {
     const db = await database();
-    const planId = await monthlyPlan(db.collection<PlanDoc>("billingPlans"));
+    const planId = await monthlyPlan(db.collection<PlanDoc>("billingPlans"), creds.id);
     if (planId) {
       const created = await razorpay<{ id?: string; status?: string }>("/subscriptions", "POST", {
         plan_id: planId,
