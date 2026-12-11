@@ -512,7 +512,7 @@ const faqs = [
   },
   {
     q: "Is MethodMind free, and is there mentorship?",
-    a: "The DSA sheet, aptitude, puzzles, streaks, and marks are free. Courses use a monthly subscription at ₹299 per month. Courses are not sold separately. The price is on the pricing page. For stuck points or bugs, open Support from your account — the team replies there.",
+    a: "The DSA sheet, aptitude, puzzles, streaks, and marks are free, along with the first 4 lessons of Python, JavaScript, and algorithms. Premium is ₹299 per month and includes the full courses and weekly mentorship. Courses are not sold separately. The price is on the pricing page.",
   },
 ];
 
@@ -1094,6 +1094,12 @@ export function AccountMenu({ name, compact = false }: { name: string; compact?:
           <Link to="/learn/profile" role="menuitem" onClick={() => setOpen(false)}>
             <GridIcon />
             Dashboard
+          </Link>
+          <Link to="/pricing" role="menuitem" onClick={() => setOpen(false)}>
+            Pricing
+          </Link>
+          <Link to="/learn/mentorship" role="menuitem" onClick={() => setOpen(false)}>
+            Weekly mentorship
           </Link>
           <button
             type="button"

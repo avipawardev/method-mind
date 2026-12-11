@@ -946,6 +946,11 @@ img { max-width: 100%; }
 .price-card h2 { margin: 0; font-size: 18px; }
 .price-amount { margin: 8px 0; color: var(--text); font-size: 28px; font-weight: 800; letter-spacing: -0.04em; }
 .price-card ul { margin-top: 10px; }
+.price-card { display: flex; flex-direction: column; gap: 4px; }
+.price-card.premium-card { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.price-card .subscribe-box { margin-top: auto; padding-top: 12px; }
+.price-start { margin-top: auto; align-self: start; }
+.policy-page .account-menu { margin-right: 4px; }
 .subscribe-box { display: grid; gap: 10px; justify-items: start; margin: 8px 0; }
 .course-lock { max-width: 680px; padding: 28px; margin-top: 12px; }
 .plan-badge { display: inline-flex; margin: 6px 0 4px; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }

@@ -35,7 +35,7 @@ const pages: Record<string, SeoPage> = {
     index: true,
     title: "MethodMind pricing — free practice and ₹299 courses",
     description:
-      "The DSA sheet, aptitude, puzzles, streaks, and marks are free on MethodMind. Courses use one monthly subscription of ₹299. Courses are not sold separately.",
+      "The DSA sheet, aptitude, puzzles, streaks, and marks are free on MethodMind. Premium is ₹299 a month and includes the full courses and weekly mentorship.",
   },
   "/terms": {
     path: "/terms",
@@ -163,7 +163,7 @@ function jsonLd(page: SeoPage): string {
           name: "Is MethodMind free, and is there mentorship?",
           acceptedAnswer: {
             "@type": "Answer",
-            text: "The DSA sheet, aptitude, puzzles, streaks, and marks are free. Courses use a monthly subscription at ₹299 per month. Courses are not sold separately.",
+            text: "The DSA sheet, aptitude, puzzles, streaks, and marks are free. Premium is ₹299 per month and includes the full courses and weekly mentorship.",
           },
         },
       ],

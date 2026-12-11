@@ -15,14 +15,15 @@ export const bugTopics = [
   "Something else",
 ] as const;
 
-type SupportTopic = (typeof helpTopics)[number] | (typeof bugTopics)[number];
+type SupportTopic = (typeof helpTopics)[number] | (typeof bugTopics)[number] | "Weekly mentorship";
 type SupportFrom = "student" | "team";
+type SupportKind = "help" | "bug" | "mentorship";
 
 export type SupportDoc = {
   _id: ObjectId;
   userId: ObjectId;
   topic: SupportTopic;
-  kind?: "help" | "bug";
+  kind?: SupportKind;
   page?: string;
   status: "open" | "answered";
   messages: { from: SupportFrom; text: string; at: Date }[];
@@ -35,6 +36,7 @@ type SupportUser = {
   email: string;
   name: string;
   username?: string;
+  billing?: { paidUntil?: Date; status?: string };
 };
 
 type ListedUser = { _id: ObjectId; email: string; name: string; username?: string };
@@ -64,8 +66,22 @@ function cleanTopic(value: unknown, kind: "help" | "bug"): SupportTopic | null {
   return list.find((topic) => topic === value) ?? null;
 }
 
-function cleanKind(value: unknown): "help" | "bug" {
-  return value === "bug" ? "bug" : "help";
+function cleanKind(value: unknown): SupportKind {
+  if (value === "bug") return "bug";
+  if (value === "mentorship") return "mentorship";
+  return "help";
+}
+
+function subscribed(user: SupportUser): boolean {
+  const paidUntil = user.billing?.paidUntil ? new Date(user.billing.paidUntil) : null;
+  return Boolean(paidUntil && paidUntil.getTime() > Date.now() && user.billing?.status !== "refunded");
+}
+
+function weekStartUtc(now = new Date()): Date {
+  const ist = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
+  const day = ist.getUTCDay() || 7;
+  const startIst = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() - day + 1);
+  return new Date(startIst - 5.5 * 60 * 60 * 1000);
 }
 
 function cleanPage(value: unknown): string {
@@ -79,7 +95,7 @@ function publicRequest(doc: SupportDoc, person?: { name: string; username: strin
   return {
     id: doc._id.toHexString(),
     topic: doc.topic,
-    kind: doc.kind === "bug" ? "bug" : "help",
+    kind: doc.kind === "bug" ? "bug" : doc.kind === "mentorship" ? "mentorship" : "help",
     page: doc.page || "",
     status: doc.status,
     createdAt: doc.createdAt.toISOString(),
@@ -130,17 +146,37 @@ export async function openSupport(req: IncomingMessage, res: ServerResponse, use
   }
   const body = (await readJson(req, 20_000)) as { topic?: unknown; message?: unknown; kind?: unknown; page?: unknown };
   const kind = cleanKind(body.kind);
-  const topic = cleanTopic(body.topic, kind);
+  const topic = kind === "mentorship" ? "Weekly mentorship" : cleanTopic(body.topic, kind === "bug" ? "bug" : "help");
   const text = cleanMessage(body.message);
-  const page = kind === "bug" ? cleanPage(body.page) : "";
+  const page = kind === "bug" ? cleanPage(body.page) : kind === "mentorship" ? "/learn/mentorship" : "";
   if (!topic || !text) {
     sendJson(res, 400, { error: "Choose a topic and write at least a short message." });
     return;
   }
-  const open = await support.countDocuments({ userId: user._id, status: "open", ...(kind === "bug" ? { kind: "bug" } : { kind: { $ne: "bug" } }) });
-  if (open >= 3) {
-    sendJson(res, 400, { error: kind === "bug" ? "You already have open bug reports. Add a reply to one of them, or wait for an answer." : "You already have open requests. Add a reply to one of them, or wait for an answer." });
-    return;
+  if (kind === "mentorship") {
+    if (!subscribed(user)) {
+      sendJson(res, 403, { error: "Weekly mentorship is part of the ₹299 monthly plan." });
+      return;
+    }
+    const already = await support.countDocuments({
+      userId: user._id,
+      kind: "mentorship",
+      createdAt: { $gte: weekStartUtc() },
+    });
+    if (already >= 1) {
+      sendJson(res, 400, { error: "This week’s mentorship question is already sent. The next one opens next week." });
+      return;
+    }
+  } else {
+    const open = await support.countDocuments({
+      userId: user._id,
+      status: "open",
+      ...(kind === "bug" ? { kind: "bug" } : { kind: { $nin: ["bug", "mentorship"] } }),
+    });
+    if (open >= 3) {
+      sendJson(res, 400, { error: kind === "bug" ? "You already have open bug reports. Add a reply to one of them, or wait for an answer." : "You already have open requests. Add a reply to one of them, or wait for an answer." });
+      return;
+    }
   }
   const now = new Date();
   const doc: SupportDoc = {

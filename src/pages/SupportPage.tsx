@@ -14,7 +14,7 @@ type SupportTopic = (typeof helpTopics)[number] | (typeof bugTopics)[number];
 
 type SupportMessage = { from: "student" | "team"; text: string; at: string };
 
-type SupportKind = "help" | "bug";
+type SupportKind = "help" | "bug" | "mentorship";
 
 type SupportRequest = {
   id: string;
@@ -255,7 +255,7 @@ function Thread({
       <div className="support-head">
         <strong>{request.topic}</strong>
         <span className="support-pills">
-          <span className={`support-pill ${request.kind}`}>{request.kind === "bug" ? "Bug" : "Help"}</span>
+          <span className={`support-pill ${request.kind}`}>{request.kind === "bug" ? "Bug" : request.kind === "mentorship" ? "Mentorship" : "Help"}</span>
           <span className={`support-pill ${request.status}`}>{request.status === "answered" ? "Answered" : "Open"}</span>
         </span>
       </div>

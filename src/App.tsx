@@ -24,6 +24,7 @@ import { ProfileEditPage, ProfilePage } from "./pages/ProfilePage";
 import { LoginPage } from "./pages/LoginPage";
 import { RankingPage } from "./pages/RankingPage";
 import { SupportPage } from "./pages/SupportPage";
+import { MentorshipPage } from "./pages/MentorshipPage";
 import { AboutPage, ContactPage, PricingPage, PrivacyPage, RefundPage, TermsPage } from "./pages/PolicyPages";
 import {
   CertificatesPage,
@@ -93,6 +94,7 @@ export default function App() {
             <Route path="courses" element={<CoursesPage />} />
             <Route path="ranking" element={<RankingPage />} />
             <Route path="support" element={<SupportPage />} />
+            <Route path="mentorship" element={<MentorshipPage />} />
             <Route path="review" element={<ReviewPage />} />
             <Route path="profile/edit" element={<ProfileEditPage />} />
             <Route path="profile" element={<ProfilePage />} />

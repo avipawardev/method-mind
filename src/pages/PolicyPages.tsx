@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../lib/auth";
+import { AccountMenu } from "./HomePage";
 import { BrainMark } from "./Marks";
 
 export const CONTACT_EMAIL = "avipawar.dev@gmail.com";
@@ -10,18 +11,38 @@ export const plans = [
   {
     name: "Free",
     price: "₹0",
-    detail: "These services stay free on MethodMind.",
-    items: ["DSA sheet", "Aptitude", "Puzzles", "Streaks", "Marks"],
+    detail: "These stay open without a subscription.",
+    items: [
+      "DSA sheet and its practice problems",
+      "Aptitude chapters and checks",
+      "Puzzles",
+      "Streaks, marks, and ranking",
+      "Practice pad",
+      "Daily plan, daily challenge, and the weekly mock",
+      "Company pattern pages",
+      "First 4 Python lessons and their assignments",
+      "First 4 JavaScript lessons",
+      "First 4 algorithm lessons",
+      "DSA sheet certificate",
+      "Share progress",
+    ],
   },
   {
-    name: "MethodMind monthly",
+    name: "Premium",
     price: "₹299 / month",
-    detail: "One monthly subscription for courses. Courses are not sold separately.",
+    detail: "One monthly subscription. Courses are not sold separately.",
     items: [
-      "Python, JavaScript, and algorithms",
-      "Courses are not sold separately",
+      "Everything in the free plan",
+      "Full Python course after the first 4 lessons",
+      "Full JavaScript course after the first 4 lessons",
+      "Full algorithms course after the first 4 lessons",
+      "Assignments and practice for later lessons",
+      "Python pad and JavaScript pad",
+      "Company mocks and company coding sets",
+      "Study plan and weak-topic practice",
+      "Course certificates after a paid course is finished",
+      "Weekly mentorship: one question each week, with a reply on the account",
       "Access stays on the account that subscribed",
-      "Digital access, no shipping",
     ],
   },
 ];
@@ -188,12 +209,15 @@ function SubscribeBox() {
     }
   }
 
-  if (!auth.ready) return null;
+  if (!auth.ready) return <p className="muted">Checking your account…</p>;
   if (!auth.user) {
     return (
-      <p>
-        <Link to="/login?next=/pricing">Sign in</Link> to subscribe for ₹299 a month.
-      </p>
+      <div className="subscribe-box">
+        <Link to="/login?next=/pricing" className="btn-green">
+          Sign in to subscribe
+        </Link>
+        <p className="muted">Sign in to subscribe. The free and premium lists stay on this page.</p>
+      </div>
     );
   }
   if (billing?.active) {
@@ -201,9 +225,12 @@ function SubscribeBox() {
     return (
       <div className="subscribe-box">
         <p>
-          This account has course access{until ? ` until ${until}` : ""}.
+          This account has premium access{until ? ` until ${until}` : ""}.
           {billing.cancelAtEnd ? " The subscription will not renew." : ""}
         </p>
+        <Link to="/learn/mentorship" className="btn-green">
+          Open weekly mentorship
+        </Link>
         {billing.cancelAtEnd ? null : (
           <button type="button" className="btn-ghost" disabled={busy} onClick={() => void cancel()}>
             Cancel subscription
@@ -224,6 +251,8 @@ function SubscribeBox() {
 }
 
 function PolicyLayout({ kicker, title, children }: { kicker: string; title: string; children: ReactNode }) {
+  const auth = useAuth();
+  const name = auth.user?.name.trim() || auth.user?.username || "You";
   return (
     <div className="policy-page">
       <header className="topbar">
@@ -237,11 +266,18 @@ function PolicyLayout({ kicker, title, children }: { kicker: string; title: stri
           <Link to="/about">About</Link>
           <Link to="/pricing">Pricing</Link>
           <Link to="/contact">Contact</Link>
+          {auth.user ? <Link to="/learn/courses">Courses</Link> : null}
         </nav>
         <span className="spacer" />
-        <Link to="/login" className="user-pill">
-          Sign in
-        </Link>
+        {!auth.ready ? (
+          <span className="user-pill">…</span>
+        ) : auth.user ? (
+          <AccountMenu name={name} />
+        ) : (
+          <Link to="/login" className="user-pill">
+            Sign in
+          </Link>
+        )}
       </header>
       <main className="wrap policy-main">
         <p className="kicker">{kicker}</p>
@@ -323,16 +359,17 @@ export function ContactPage() {
 
 export function PricingPage() {
   return (
-    <PolicyLayout kicker="Pricing" title="Platform pricing">
+    <PolicyLayout kicker="Pricing" title="Free practice and the premium plan">
       <p>
-        The DSA sheet, aptitude, puzzles, streaks, and marks are free services on MethodMind. Courses use one monthly
-        subscription. The price is ₹299 per month, in Indian rupees, and that is the amount charged at checkout.
-        Courses are not sold separately. There is no shipping charge.
+        Start with the free rooms. Premium is one monthly subscription for the full courses, later lessons, and weekly
+        mentorship. The price is ₹299 per month, in Indian rupees, and that is the amount charged at checkout. Courses
+        are not sold separately. There is no shipping charge.
       </p>
       <div className="price-grid">
         {plans.map((plan) => (
-          <article key={plan.name} className="price-card">
-            <h2>{plan.name}</h2>
+          <article key={plan.name} className={plan.name === "Premium" ? "price-card premium-card" : "price-card"}>
+            <span className={plan.name === "Premium" ? "plan-badge premium" : "plan-badge free"}>{plan.name}</span>
+            <h2>{plan.name === "Premium" ? "Premium plan" : "Free plan"}</h2>
             <p className="price-amount">{plan.price}</p>
             <p>{plan.detail}</p>
             <ul>
@@ -340,17 +377,22 @@ export function PricingPage() {
                 <li key={item}>{item}</li>
               ))}
             </ul>
+            {plan.name === "Premium" ? <SubscribeBox /> : (
+              <Link to="/learn/free" className="btn-ghost price-start">
+                Open free practice
+              </Link>
+            )}
           </article>
         ))}
       </div>
-      <SubscribeBox />
       <h2>How the subscription works</h2>
       <ol>
-        <li>Sign in to the MethodMind account that should receive course access.</li>
-        <li>Subscribe for ₹299 for one month of course access. The DSA sheet, aptitude, puzzles, streaks, and marks stay free.</li>
+        <li>Sign in to the MethodMind account that should receive premium access.</li>
+        <li>Subscribe for ₹299 for one month of premium access. The free plan stays available either way.</li>
+        <li>Weekly mentorship is included while the subscription is active. One question can be sent each week.</li>
         <li>The subscription renews each month until it is cancelled.</li>
         <li>Payments are processed by Razorpay. MethodMind does not store full card numbers.</li>
-        <li>After the payment succeeds, course access is added to that account for the paid month.</li>
+        <li>After the payment succeeds, premium access is added to that account for the paid month.</li>
       </ol>
       <p>
         See the <Link to="/refund">refund policy</Link> for cancellation and refund rules, and the{" "}
@@ -375,8 +417,8 @@ export function TermsPage() {
       </p>
       <h2>Subscription and payment</h2>
       <p>
-        The DSA sheet, aptitude, puzzles, streaks, and marks are free. Course access is sold as one monthly
-        subscription for ₹299. Courses are not sold separately. The price on the pricing page is the amount charged,
+        The DSA sheet, aptitude, puzzles, streaks, and marks are free. Premium is one monthly
+        subscription for ₹299, including the full courses and weekly mentorship. Courses are not sold separately. The price on the pricing page is the amount charged,
         in Indian rupees. Payment is collected through Razorpay. The subscription renews each month until it is
         cancelled. A subscription belongs to the account that paid and may not be shared or resold.
       </p>
