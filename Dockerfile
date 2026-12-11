@@ -25,6 +25,7 @@ WORKDIR /app
 COPY --from=server-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server ./server
+COPY --from=build /app/src/lib/seo.ts ./src/lib/seo.ts
 COPY package.json ./
 
 ENV NODE_ENV=production
