@@ -30,7 +30,7 @@ export const plans = [
   {
     name: "Premium",
     price: "₹299 / month",
-    detail: "One monthly subscription. Courses are not sold separately.",
+    detail: "Choose one-time access for 30 days or automatic monthly renewal. Courses are not sold separately.",
     items: [
       "Everything in the free plan",
       "Full Python course after the first 4 lessons",
@@ -128,7 +128,7 @@ function SubscribeBox() {
     };
   }, [auth.user]);
 
-  async function subscribe() {
+  async function subscribe(mode: "order" | "subscription") {
     setBusy(true);
     setMessage("");
     try {
@@ -136,11 +136,15 @@ function SubscribeBox() {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: "{}",
+        body: JSON.stringify({ mode }),
       });
       const started = (await response.json()) as CheckoutStart;
       if (!response.ok) {
         setMessage(started.error || "Checkout could not be started.");
+        return;
+      }
+      if (started.mode !== mode) {
+        setMessage("The selected payment option is unavailable. Please try again.");
         return;
       }
       await loadCheckout();
@@ -233,12 +237,12 @@ function SubscribeBox() {
       <div className="subscribe-box">
         <p>
           This account has premium access{until ? ` until ${until}` : ""}.
-          {billing.cancelAtEnd ? " The subscription will not renew." : ""}
+          {billing.mode === "order" ? " This one-time payment will not renew automatically." : billing.cancelAtEnd ? " The subscription will not renew." : ""}
         </p>
         <Link to="/learn/mentorship" className="btn-green">
           Open weekly mentorship
         </Link>
-        {billing.cancelAtEnd ? null : (
+        {billing.mode !== "subscription" || billing.cancelAtEnd ? null : (
           <button type="button" className="btn-ghost" disabled={busy} onClick={() => void cancel()}>
             Cancel subscription
           </button>
@@ -249,9 +253,14 @@ function SubscribeBox() {
   }
   return (
     <div className="subscribe-box">
-      <button type="button" className="btn-green" disabled={busy} onClick={() => void subscribe()}>
-        {busy ? "Opening checkout…" : "Subscribe for ₹299 / month"}
+      <button type="button" className="btn-green" disabled={busy} onClick={() => void subscribe("order")}>
+        {busy ? "Opening checkout…" : "Pay ₹299 once"}
       </button>
+      <p className="muted">30 days of premium access. No automatic renewal.</p>
+      <button type="button" className="btn-ghost" disabled={busy} onClick={() => void subscribe("subscription")}>
+        Auto-renew ₹299 / month
+      </button>
+      <p className="muted">Renews monthly until cancelled. Requires an eligible recurring payment method.</p>
       {message ? <p role="status">{message}</p> : null}
     </div>
   );
@@ -301,7 +310,7 @@ function PolicyLayout({ kicker, title, children }: { kicker: string; title: stri
               <Link to="/pricing">Pricing</Link>
               <Link to="/terms">Terms</Link>
               <Link to="/privacy">Privacy</Link>
-              <Link to="/refund">Refunds</Link>
+              <Link to="/refund">Refunds, delivery &amp; exchange</Link>
             </span>
           </div>
         </div>
@@ -368,9 +377,9 @@ export function PricingPage() {
   return (
     <PolicyLayout kicker="Pricing" title="Free practice and the premium plan">
       <p>
-        Start with the free rooms. Premium is one monthly subscription for the full courses, later lessons, and weekly
-        mentorship. The price is ₹299 per month, in Indian rupees, and that is the amount charged at checkout. Courses
-        are not sold separately. There is no shipping charge.
+        Start with the free rooms. Premium provides full courses, later lessons, and weekly mentorship. Pay ₹299 once
+        for 30 days of access or choose an automatically renewing monthly subscription for ₹299 in Indian rupees.
+        Courses are not sold separately. There is no shipping charge.
       </p>
       <div className="price-grid">
         {plans.map((plan) => (
@@ -395,9 +404,9 @@ export function PricingPage() {
       <h2>How the subscription works</h2>
       <ol>
         <li>Sign in to the MethodMind account that should receive premium access.</li>
-        <li>Subscribe for ₹299 for one month of premium access. The free plan stays available either way.</li>
+        <li>Choose a one-time ₹299 payment for 30 days or an automatically renewing ₹299 monthly subscription.</li>
         <li>Weekly mentorship is included while the subscription is active. One question can be sent each week.</li>
-        <li>The subscription renews each month until it is cancelled.</li>
+        <li>Automatic subscriptions renew each month until cancelled. One-time payments never renew automatically.</li>
         <li>Payments are processed by Razorpay. MethodMind does not store full card numbers.</li>
         <li>After the payment succeeds, premium access is added to that account for the paid month.</li>
       </ol>
@@ -426,8 +435,9 @@ export function TermsPage() {
       <p>
         The DSA sheet, aptitude, puzzles, streaks, and marks are free. Premium is one monthly
         subscription for ₹299, including the full courses and weekly mentorship. Courses are not sold separately. The price on the pricing page is the amount charged,
-        in Indian rupees. Payment is collected through Razorpay. The subscription renews each month until it is
-        cancelled. A subscription belongs to the account that paid and may not be shared or resold.
+        in Indian rupees. Payment is collected through Razorpay. Customers may choose a one-time payment for 30 days
+        (no automatic renewal) or a monthly subscription that renews until cancelled. Access belongs to the
+        account that paid and may not be shared or resold.
       </p>
       <h2>Access</h2>
       <p>
@@ -497,20 +507,22 @@ export function PrivacyPage() {
 
 export function RefundPage() {
   return (
-    <PolicyLayout kicker="Refund policy" title="Refund and cancellation policy">
+    <PolicyLayout kicker="Payment policies" title="Refund, cancellation, shipping and exchange policy">
       <p>Last updated: 10 December 2026</p>
       <p>
         The DSA sheet, aptitude, puzzles, streaks, and marks are free. Course access is a monthly subscription for
-        ₹299. There is no physical product and no shipping, so cancellation means stopping future monthly charges or
-        asking for a refund under the rules below.
+        ₹299. One-time payments provide 30 days of access without renewal. Recurring subscriptions renew monthly unless cancelled.
+        There is no physical product or shipping. Refunds are handled under the rules below.
       </p>
+      <h2>Shipping and exchange (digital delivery)</h2>
+      <p>All MethodMind courses and mentorship are delivered digitally through the signed-in account. Premium access is added after a successful verified payment. No physical goods are shipped, no shipping fee is charged, and physical exchanges do not apply. If paid access is not available, contact us with your payment reference so we can resolve the issue or apply the refund policy below.</p>
       <h2>Before payment</h2>
       <p>You can leave checkout before paying. No charge is made until the payment is completed.</p>
       <h2>Cancelling the subscription</h2>
       <p>
-        You can cancel the monthly subscription at any time from the <Link to="/pricing">pricing page</Link> while
+        You can cancel an automatically renewing monthly subscription at any time from the <Link to="/pricing">pricing page</Link> while
         signed in, or by emailing us from the account email. Cancellation stops the next renewal. Access continues
-        until the end of the month that has already been paid.
+        until the end of the paid period. One-time payments expire after 30 days with no further charge.
       </p>
       <h2>Refund window</h2>
       <p>

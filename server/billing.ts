@@ -208,7 +208,12 @@ export async function startCheckout(req: IncomingMessage, res: ServerResponse) {
     sendJson(res, 429, { error: "Too many checkout attempts. Try again in a few minutes." });
     return;
   }
-  await readJson(req, 4_000);
+  const body = (await readJson(req, 4_000)) as { mode?: unknown };
+  if (body.mode !== undefined && body.mode !== "subscription" && body.mode !== "order") {
+    sendJson(res, 400, { error: "Choose automatic renewal or a one-time monthly payment." });
+    return;
+  }
+  const requestedMode = body.mode === "order" ? "order" : "subscription";
   const current = publicBilling(user.billing);
   if (current.active && user.billing?.mode === "subscription" && !user.billing.cancelAtEnd) {
     sendJson(res, 409, { error: "This account already has an active monthly subscription." });
@@ -216,8 +221,12 @@ export async function startCheckout(req: IncomingMessage, res: ServerResponse) {
   }
   try {
     const db = await database();
-    const planId = await monthlyPlan(db.collection<PlanDoc>("billingPlans"), creds.id);
-    if (planId) {
+    if (requestedMode === "subscription") {
+      const planId = await monthlyPlan(db.collection<PlanDoc>("billingPlans"), creds.id);
+      if (!planId) {
+        sendJson(res, 502, { error: "Automatic renewal is temporarily unavailable. Choose a one-time monthly payment instead." });
+        return;
+      }
       const created = await razorpay<{ id?: string; status?: string }>("/subscriptions", "POST", {
         plan_id: planId,
         total_count: 120,
@@ -251,6 +260,8 @@ export async function startCheckout(req: IncomingMessage, res: ServerResponse) {
         });
         return;
       }
+      sendJson(res, 502, { error: "Automatic renewal is temporarily unavailable. Choose a one-time monthly payment instead." });
+      return;
     }
 
     const order = await razorpay<{ id?: string; amount?: number; currency?: string }>("/orders", "POST", {
@@ -378,7 +389,7 @@ export async function verifyCheckout(req: IncomingMessage, res: ServerResponse) 
       sendJson(res, 400, { error: "The payment could not be verified." });
       return;
     }
-    if (payment.data.status !== "captured" && payment.data.status !== "authorized") {
+    if (payment.data.status !== "captured") {
       sendJson(res, 400, { error: "The payment is not complete yet." });
       return;
     }
