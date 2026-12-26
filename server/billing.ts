@@ -28,6 +28,7 @@ type BillingState = {
 };
 
 type UserDoc = {
+  billingPaymentIds?: string[];
   _id: ObjectId;
   email: string;
   name: string;
@@ -171,16 +172,14 @@ async function refreshSubscription(user: UserDoc): Promise<BillingState | undefi
     ended_at?: number | null;
   }>(`/subscriptions/${encodeURIComponent(billing.subscriptionId)}`, "GET");
   if (!fetched.ok) return billing;
-  const end = fetched.data.current_end ?? fetched.data.ended_at;
   const next: BillingState = {
     ...billing,
     status: fetched.data.status ?? billing.status,
-    paidUntil: typeof end === "number" && end > 0 ? new Date(end * 1000) : billing.paidUntil,
     cancelAtEnd: fetched.data.status === "cancelled" ? true : billing.cancelAtEnd,
   };
   const db = await database();
-  await db.collection<UserDoc>("users").updateOne({ _id: user._id }, { $set: { billing: next } });
-  return next;
+  await db.collection<UserDoc>("users").updateOne({ _id: user._id, "billing.subscriptionId": billing.subscriptionId }, { $set: { "billing.status": next.status, "billing.cancelAtEnd": next.cancelAtEnd } });
+  return (await db.collection<UserDoc>("users").findOne({ _id: user._id }))?.billing;
 }
 
 export async function billingStatus(req: IncomingMessage, res: ServerResponse) {
@@ -327,89 +326,126 @@ export async function verifyCheckout(req: IncomingMessage, res: ServerResponse) 
     return;
   }
 
+
   try {
-    const db = await database();
-    const payments = db.collection<PaymentDoc>("payments");
-    await payments.createIndex({ paymentId: 1 }, { unique: true });
-    const already = await payments.findOne({ paymentId });
-    if (already) {
-      const fresh = await db.collection<UserDoc>("users").findOne({ _id: user._id });
-      sendJson(res, 200, { billing: publicBilling(fresh?.billing) });
-      return;
+    const payment = await razorpay<CapturedPayment>("/payments/" + encodeURIComponent(paymentId), "GET");
+    if (!payment.ok || payment.data.id !== paymentId || !isCapturedMonthlyPayment(payment.data)) {
+      sendJson(res, 400, { error: "The ₹299 payment is not captured yet." }); return;
     }
-
+    let billing: BillingState | null | undefined;
     if (subscriptionId) {
-      if (user.billing?.subscriptionId && user.billing.subscriptionId !== subscriptionId) {
-        sendJson(res, 400, { error: "That subscription does not belong to this account." });
-        return;
+      const fetched = await razorpay<ProviderSubscription>("/subscriptions/" + encodeURIComponent(subscriptionId), "GET");
+      if (!fetched.ok || fetched.data.id !== subscriptionId) {
+        sendJson(res, 400, { error: "Subscription could not be verified." }); return;
       }
-      const fetched = await razorpay<{ status?: string; current_end?: number | null; notes?: { userId?: string } }>(
-        `/subscriptions/${encodeURIComponent(subscriptionId)}`,
-        "GET",
-      );
-      if (!fetched.ok || (fetched.data.notes?.userId && fetched.data.notes.userId !== user._id.toHexString())) {
-        sendJson(res, 400, { error: "That subscription does not belong to this account." });
-        return;
-      }
-      const end = fetched.data.current_end;
-      const paidUntil = typeof end === "number" && end > 0 ? new Date(end * 1000) : new Date(Date.now() + MONTH_MS);
-      await payments.insertOne({ paymentId, userId: user._id, amount: AMOUNT_PAISE, createdAt: new Date() });
-      const billing: BillingState = {
-        mode: "subscription",
-        subscriptionId,
-        planId: user.billing?.planId,
-        status: fetched.data.status ?? "active",
-        paidUntil,
-        cancelAtEnd: false,
-        lastPaymentId: paymentId,
-      };
-      await db.collection<UserDoc>("users").updateOne({ _id: user._id }, { $set: { billing } });
-      sendJson(res, 200, { billing: publicBilling(billing) });
-      return;
+      billing = await reconcileSubscription(payment.data, fetched.data, user._id);
+    } else {
+      billing = await reconcileOrder(payment.data, orderId, user._id);
     }
-
-    const order = await razorpay<{ amount?: number; currency?: string; notes?: { userId?: string }; status?: string }>(
-      `/orders/${encodeURIComponent(orderId)}`,
-      "GET",
-    );
-    if (
-      !order.ok ||
-      order.data.amount !== AMOUNT_PAISE ||
-      order.data.currency !== "INR" ||
-      order.data.notes?.userId !== user._id.toHexString()
-    ) {
-      sendJson(res, 400, { error: "That payment does not match this account." });
-      return;
-    }
-    const payment = await razorpay<{ status?: string; order_id?: string; amount?: number }>(
-      `/payments/${encodeURIComponent(paymentId)}`,
-      "GET",
-    );
-    if (!payment.ok || payment.data.order_id !== orderId || payment.data.amount !== AMOUNT_PAISE) {
-      sendJson(res, 400, { error: "The payment could not be verified." });
-      return;
-    }
-    if (payment.data.status !== "captured") {
-      sendJson(res, 400, { error: "The payment is not complete yet." });
-      return;
-    }
-    await payments.insertOne({ paymentId, userId: user._id, amount: AMOUNT_PAISE, createdAt: new Date() });
-    const base = user.billing?.paidUntil && new Date(user.billing.paidUntil).getTime() > Date.now()
-      ? new Date(user.billing.paidUntil).getTime()
-      : Date.now();
-    const billing: BillingState = {
-      mode: "order",
-      status: "active",
-      paidUntil: new Date(base + MONTH_MS),
-      cancelAtEnd: false,
-      lastPaymentId: paymentId,
-      lastOrderId: orderId,
-    };
-    await db.collection<UserDoc>("users").updateOne({ _id: user._id }, { $set: { billing } });
+    if (!billing) { sendJson(res, 400, { error: "That payment does not match this account." }); return; }
     sendJson(res, 200, { billing: publicBilling(billing) });
   } catch (error) {
     logError(error);
-    sendJson(res, 503, { error: "The payment was received, but access could not be saved. Contact support with the payment reference." });
+    sendJson(res, 503, { error: "Payment verification is temporarily unavailable. Please retry." });
+  }
+}
+
+
+type CapturedPayment = { id?: string; status?: string; amount?: number; currency?: string; order_id?: string };
+type ProviderOrder = { id?: string; amount?: number; currency?: string; receipt?: string; notes?: { userId?: string; plan?: string } };
+type ProviderSubscription = { id?: string; status?: string; plan_id?: string; current_end?: number; paid_count?: number; notes?: { userId?: string; plan?: string } };
+
+export function isCapturedMonthlyPayment(payment: CapturedPayment) {
+  return typeof payment.id === "string" && /^pay_[A-Za-z0-9]+$/.test(payment.id)
+    && payment.status === "captured" && payment.amount === AMOUNT_PAISE && payment.currency === "INR";
+}
+export function verifyWebhookSignature(raw: Buffer, signature: string, secret: string) {
+  return /^[a-f0-9]{64}$/i.test(signature) && signaturesMatch(createHmac("sha256", secret).update(raw).digest("hex"), signature);
+}
+
+async function grantPayment(userId: ObjectId, paymentId: string, details: BillingState, end?: Date) {
+  const db = await database();
+  const users = db.collection<UserDoc>("users");
+  const payments = db.collection<PaymentDoc>("payments");
+  await payments.createIndex({ paymentId: 1 }, { unique: true });
+  const prior = await payments.findOne({ paymentId });
+  if (prior && !prior.userId.equals(userId)) throw new Error("Payment owner mismatch");
+  if (!prior) {
+    const now = new Date();
+    const base = { $max: [{ $ifNull: ["$billing.paidUntil", now] }, now] };
+    const paidUntil = end ? { $max: [{ $ifNull: ["$billing.paidUntil", end] }, end] } : { $add: [base, MONTH_MS] };
+    // The receipt marker and entitlement change occur atomically on the same user.
+    await users.updateOne(
+      { _id: userId, billingPaymentIds: { $ne: paymentId }, "billing.lastPaymentId": { $ne: paymentId } },
+      [{ $set: {
+        billingPaymentIds: { $concatArrays: [{ $ifNull: ["$billingPaymentIds", []] }, [paymentId]] },
+        billing: { $mergeObjects: ["$billing", details, { paidUntil, lastPaymentId: paymentId }] },
+      } }],
+    );
+    await payments.updateOne({ paymentId }, { $setOnInsert: { paymentId, userId, amount: AMOUNT_PAISE, createdAt: now } }, { upsert: true });
+  }
+  return (await users.findOne({ _id: userId }))?.billing;
+}
+async function reconcileOrder(payment: CapturedPayment, orderId: string, expectedUser?: ObjectId) {
+  if (!isCapturedMonthlyPayment(payment) || payment.order_id !== orderId) return null;
+  const result = await razorpay<ProviderOrder>("/orders/" + encodeURIComponent(orderId), "GET");
+  if (!result.ok) throw new Error("Could not retrieve payment order");
+  const order = result.data;
+  if (order.amount !== AMOUNT_PAISE || order.currency !== "INR" || order.notes?.plan !== PLAN_NAME ||
+      !order.receipt?.startsWith("mm_") || !/^[a-f0-9]{24}$/i.test(order.notes?.userId ?? "")) return null;
+  const userId = new ObjectId(order.notes!.userId!);
+  if (expectedUser && !expectedUser.equals(userId)) return null;
+  const user = await (await database()).collection<UserDoc>("users").findOne({ _id: userId });
+  if (!user) return null;
+  const recurring = user.billing?.mode === "subscription" && user.billing.status === "active" && !user.billing.cancelAtEnd;
+  return grantPayment(userId, payment.id!, recurring
+    ? { lastOrderId: orderId }
+    : { mode: "order", status: "active", cancelAtEnd: false, lastOrderId: orderId });
+}
+async function reconcileSubscription(payment: CapturedPayment, subscription: ProviderSubscription, expectedUser?: ObjectId) {
+  if (!isCapturedMonthlyPayment(payment) || !subscription.id || subscription.notes?.plan !== PLAN_NAME ||
+      !/^[a-f0-9]{24}$/i.test(subscription.notes?.userId ?? "") ||
+      !subscription.current_end || !subscription.paid_count || !subscription.plan_id) return null;
+  const userId = new ObjectId(subscription.notes!.userId!);
+  if (expectedUser && !expectedUser.equals(userId)) return null;
+  const user = await (await database()).collection<UserDoc>("users").findOne({ _id: userId });
+  if (!user || user.billing?.subscriptionId !== subscription.id || user.billing.planId !== subscription.plan_id) return null;
+  return grantPayment(userId, payment.id!, {
+    mode: "subscription", subscriptionId: subscription.id, planId: subscription.plan_id,
+    status: subscription.status ?? "active", cancelAtEnd: subscription.status === "cancelled",
+  }, new Date(subscription.current_end * 1000));
+}
+
+export async function razorpayWebhook(req: IncomingMessage, res: ServerResponse) {
+  loadLocalEnv();
+  const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  if (!secret) { sendJson(res, 503, { error: "Webhook unavailable." }); return; }
+  const signature = req.headers["x-razorpay-signature"];
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += buffer.length;
+    if (size > 256_000) { sendJson(res, 413, { error: "Payload too large." }); return; }
+    chunks.push(buffer);
+  }
+  const raw = Buffer.concat(chunks);
+  if (typeof signature !== "string" || !verifyWebhookSignature(raw, signature, secret)) {
+    sendJson(res, 401, { error: "Invalid webhook signature." }); return;
+  }
+  try {
+    const event = JSON.parse(raw.toString("utf8")) as { event?: string; payload?: { payment?: { entity?: CapturedPayment }; subscription?: { entity?: ProviderSubscription } } };
+    const payment = event.payload?.payment?.entity;
+    const subscription = event.payload?.subscription?.entity;
+    if (event.event === "payment.captured" && payment?.order_id) {
+      await reconcileOrder(payment, payment.order_id);
+    } else if (event.event === "subscription.charged" && payment && subscription) {
+      await reconcileSubscription(payment, subscription);
+    }
+    sendJson(res, 200, { received: true });
+  } catch (error) {
+    logError(error);
+    sendJson(res, 503, { error: "Webhook processing failed. Please retry." });
   }
 }
 
