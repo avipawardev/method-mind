@@ -124,7 +124,7 @@ function jsonLd(page: SeoPage): string {
       name: SITE_NAME,
       url: `${SITE_ORIGIN}/`,
       email: "method.mind@gmail.com",
-      founder: { "@type": "Person", name: "Avinash Pawar" },
+      founder: { "@type": "Person", name: "Method Mind" },
     },
   ];
   if (page.path === "/" || page.path === "/pricing") {

@@ -327,7 +327,7 @@ export function AboutPage() {
         practice that method with questions and coding problems that run in the browser.
       </p>
       <p>
-        The site is operated by Avinash Pawar. Students can study Python, JavaScript, algorithms, the DSA sheet,
+        The site is operated by Method Mind. Students can study Python, JavaScript, algorithms, the DSA sheet,
         aptitude, and puzzles. The DSA sheet, aptitude, puzzles, streaks, and marks are free. Course access is sold
         as one monthly subscription, not as separate courses.
       </p>
@@ -357,7 +357,7 @@ export function ContactPage() {
         <li>
           Business name: MethodMind
         </li>
-        <li>Operator: Avinash Pawar</li>
+        <li>Operator: Method Mind</li>
         <li>
           Email: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
         </li>
@@ -423,7 +423,7 @@ export function TermsPage() {
     <PolicyLayout kicker="Terms and conditions" title="Terms and conditions">
       <p>Last updated: 10 December 2026</p>
       <p>
-        These terms apply to MethodMind at {SITE_URL}, operated by Avinash Pawar. By creating an account or starting
+        These terms apply to MethodMind at {SITE_URL}, operated by Method Mind. By creating an account or starting
         a subscription, you agree to these terms.
       </p>
       <h2>Accounts</h2>
