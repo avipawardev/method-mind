@@ -28,7 +28,7 @@ const pages: Record<string, SeoPage> = {
     index: true,
     title: "Contact MethodMind",
     description:
-      "Contact MethodMind for account, payment, refund, and course questions. Email avipawar.dev@gmail.com. Support hours are Monday to Saturday, 10:00 to 18:00 IST.",
+      "Contact MethodMind for account, payment, refund, and course questions. Email method.mind@gmail.com. Support hours are Monday to Saturday, 10:00 to 18:00 IST.",
   },
   "/pricing": {
     path: "/pricing",
@@ -123,7 +123,7 @@ function jsonLd(page: SeoPage): string {
       "@type": "EducationalOrganization",
       name: SITE_NAME,
       url: `${SITE_ORIGIN}/`,
-      email: "avipawar.dev@gmail.com",
+      email: "method.mind@gmail.com",
       founder: { "@type": "Person", name: "Avinash Pawar" },
     },
   ];

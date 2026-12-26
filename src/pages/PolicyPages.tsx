@@ -4,7 +4,7 @@ import { useAuth } from "../lib/auth";
 import { AccountMenu } from "./HomePage";
 import { BrainMark } from "./Marks";
 
-export const CONTACT_EMAIL = "avipawar.dev@gmail.com";
+export const CONTACT_EMAIL = "method.mind@gmail.com";
 export const SITE_URL = "https://method-mind.onrender.com";
 
 export const plans = [
